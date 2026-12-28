@@ -62,7 +62,7 @@ export function InspectorPanel({
         className="flex h-full shrink-0 flex-col bg-[#16181c]"
       >
         <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#121417] px-3">
-          <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.09em] text-[#848d9a]">
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.09em] text-[#9aa3b0]">
             <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
             Inspector
           </span>
@@ -71,7 +71,7 @@ export function InspectorPanel({
             onClick={onCollapse}
             aria-label="Collapse inspector panel"
             title="Collapse inspector"
-            className="flex h-6 w-6 items-center justify-center rounded text-[#848d9a] transition-ui hover:bg-white/[0.07] hover:text-[#f1f3f5]"
+            className="flex h-6 w-6 items-center justify-center rounded text-[#9aa3b0] transition-ui hover:bg-white/[0.07] hover:text-[#f1f3f5]"
           >
             <PanelRightClose className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -80,16 +80,16 @@ export function InspectorPanel({
         <div className="flex flex-1 flex-col justify-between p-4">
           <div className="mt-8 text-center">
             <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-md border border-white/[0.09] bg-[#1c1f24]">
-              <Sliders className="h-4 w-4 text-[#848d9a]" aria-hidden="true" />
+              <Sliders className="h-4 w-4 text-[#9aa3b0]" aria-hidden="true" />
             </div>
             <h2 className="mt-3 text-[13px] font-semibold text-[#f1f3f5]">No Module Selected</h2>
-            <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#848d9a]">
+            <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#9aa3b0]">
               Select any module on the DAG canvas to tune parameters, inspect its spectrogram, export WAV stems, or apply Auto-Fix nodes.
             </p>
           </div>
 
           <div className="hw-lcd space-y-2 rounded-md p-3 text-[10.5px] text-[#9ca4b0]">
-            <div className="text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#848d9a]">
+            <div className="text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#9aa3b0]">
               Keyboard Shortcuts
             </div>
             <div className="flex items-center justify-between gap-2">
@@ -174,7 +174,7 @@ export function InspectorPanel({
                   }}
                   title={`Reset ${p.label} to ${p.default}`}
                   aria-label={`Reset ${p.label} to default`}
-                  className="text-[#848d9a] hover:text-[#f0a020]"
+                  className="text-[#9aa3b0] hover:text-[#f0a020]"
                 >
                   <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
                 </button>
@@ -215,6 +215,8 @@ export function InspectorPanel({
         >
           <span>{p.label}</span>
           <input
+            id={`param-${nodeId}-${p.name}`}
+            name={`param-${nodeId}-${p.name}`}
             type="checkbox"
             checked={Boolean(val)}
             onChange={(e) => onChangeParam(nodeId, p.name, e.target.checked)}
@@ -307,7 +309,7 @@ export function InspectorPanel({
                         list.filter((_, i) => i !== idx)
                       )
                     }
-                    className="text-[#848d9a] hover:text-[#e5534b]"
+                    className="text-[#9aa3b0] hover:text-[#e5534b]"
                   >
                     <Trash2 className="h-3 w-3" aria-hidden="true" />
                   </button>
@@ -346,7 +348,7 @@ export function InspectorPanel({
     >
       {/* Top Bar */}
       <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#121417] px-3">
-        <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.09em] text-[#848d9a]">
+        <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.09em] text-[#9aa3b0]">
           <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
           Inspector
         </span>
@@ -356,7 +358,7 @@ export function InspectorPanel({
             onClick={() => onDeleteNode(nodeId)}
             title="Delete node"
             aria-label="Delete node"
-            className="flex h-6 w-6 items-center justify-center rounded text-[#848d9a] transition-ui hover:bg-[#e5534b]/15 hover:text-[#e5534b]"
+            className="flex h-6 w-6 items-center justify-center rounded text-[#9aa3b0] transition-ui hover:bg-[#e5534b]/15 hover:text-[#e5534b]"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -365,7 +367,7 @@ export function InspectorPanel({
             onClick={onCollapse}
             aria-label="Collapse inspector panel"
             title="Collapse inspector"
-            className="flex h-6 w-6 items-center justify-center rounded text-[#848d9a] transition-ui hover:bg-white/[0.07] hover:text-[#f1f3f5]"
+            className="flex h-6 w-6 items-center justify-center rounded text-[#9aa3b0] transition-ui hover:bg-white/[0.07] hover:text-[#f1f3f5]"
           >
             <PanelRightClose className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -382,7 +384,7 @@ export function InspectorPanel({
         <h2 className="truncate text-[13px] font-semibold text-[#f1f3f5]">
           {nodeLabel || spec.label}
         </h2>
-        <div className="mt-1 flex items-center gap-1.5 text-[9.5px] text-[#848d9a]">
+        <div className="mt-1 flex items-center gap-1.5 text-[9.5px] text-[#9aa3b0]">
           <span
             className="mono inline-flex items-center gap-1 rounded-sm border px-1 py-[1px] font-semibold uppercase"
             style={
@@ -427,7 +429,7 @@ export function InspectorPanel({
               {result.status}
               {result.status !== 'error' && ` · ${Math.round(result.elapsed_ms)}ms`}
             </span>
-            <span className="truncate text-[#848d9a]" title={`SHA-256: ${result.cache_key}`}>
+            <span className="truncate text-[#9aa3b0]" title={`SHA-256: ${result.cache_key}`}>
               #{result.cache_key.slice(0, 8)}
             </span>
           </div>
@@ -438,7 +440,7 @@ export function InspectorPanel({
         {/* Parameters */}
         {spec.params.length > 0 && (
           <div className="space-y-3">
-            <div className="text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#848d9a]">
+            <div className="text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#9aa3b0]">
               Parameters
             </div>
             {spec.params.map(renderParam)}
@@ -448,7 +450,7 @@ export function InspectorPanel({
         {/* Audio Outputs */}
         {audioOutputs.length > 0 && (
           <div className="space-y-2 border-t border-white/[0.07] pt-3">
-            <div className="text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#848d9a]">
+            <div className="text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#9aa3b0]">
               Audio Outputs
             </div>
             {audioOutputs.map(({ port, art }) => (

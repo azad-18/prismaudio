@@ -111,7 +111,7 @@ export function NodeLibrary({
           >
             <Cpu className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             Nodes
-            <span className="mono text-[9.5px] text-[#848d9a]">{processors.length}</span>
+            <span className="mono text-[9.5px] text-[#b4bcc8]">{processors.length}</span>
           </button>
           <button
             type="button"
@@ -119,11 +119,11 @@ export function NodeLibrary({
             id="lib-tab-recipes"
             aria-selected={tab === 'recipes'}
             onClick={() => setTab('recipes')}
-            className="hw-tab inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 text-[11px] font-medium text-[#aab2bd] transition-ui hover:text-[#f1f3f5]"
+            className="hw-tab inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 text-[11px] font-medium text-[#c0c7d1] transition-ui hover:text-[#f1f3f5]"
           >
             <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             Recipes
-            <span className="mono text-[9.5px] text-[#848d9a]">{recipes.length}</span>
+            <span className="mono text-[9.5px] text-[#b4bcc8]">{recipes.length}</span>
           </button>
         </div>
 
@@ -132,7 +132,7 @@ export function NodeLibrary({
           onClick={onCollapse}
           aria-label="Collapse library panel"
           title="Collapse library"
-          className="flex h-6 w-6 items-center justify-center rounded text-[#848d9a] transition-ui hover:bg-white/[0.07] hover:text-[#f1f3f5]"
+          className="flex h-6 w-6 items-center justify-center rounded text-[#9aa3b0] transition-ui hover:bg-white/[0.07] hover:text-[#f1f3f5]"
         >
           <PanelLeftClose className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
@@ -148,30 +148,32 @@ export function NodeLibrary({
         <div className="border-b border-white/[0.06] p-2">
           <div className="relative">
             <Search
-              className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#848d9a]"
+              className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#9aa3b0]"
               aria-hidden="true"
             />
             <input
+              id="node-filter-input"
+              name="node-filter"
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter processors..."
               aria-label="Filter processors"
-              className="hw-lcd w-full rounded-md py-1.5 pl-8 pr-7 text-[11.5px] text-[#f1f3f5] placeholder:text-[#737c89] transition-ui focus:border-[#f0a020]/70"
+              className="hw-lcd w-full rounded-md py-1.5 pl-8 pr-7 text-[11.5px] text-[#f1f3f5] placeholder:text-[#8f98a6] transition-ui focus:border-[#f0a020]/70"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Clear filter"
-                className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded text-[#848d9a] hover:bg-white/[0.08] hover:text-[#f1f3f5]"
+                className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded text-[#9aa3b0] hover:bg-white/[0.08] hover:text-[#f1f3f5]"
               >
                 <X className="h-3 w-3" aria-hidden="true" />
               </button>
             )}
           </div>
           {query && (
-            <div className="mono mt-1.5 px-0.5 text-[9.5px] text-[#848d9a]">
+            <div className="mono mt-1.5 px-0.5 text-[9.5px] text-[#9aa3b0]">
               {matchCount} {matchCount === 1 ? 'module' : 'modules'} matching
             </div>
           )}
@@ -179,7 +181,7 @@ export function NodeLibrary({
 
         <div className="studio-scroll flex-1 overflow-y-auto px-2 py-2 space-y-2.5">
           {matchCount === 0 && (
-            <div className="rounded-md border border-white/[0.06] bg-[#121417] px-3 py-5 text-center text-[11px] text-[#848d9a]">
+            <div className="rounded-md border border-white/[0.06] bg-[#121417] px-3 py-5 text-center text-[11px] text-[#9aa3b0]">
               No processors match “{query}”.
             </div>
           )}
@@ -195,7 +197,7 @@ export function NodeLibrary({
                   type="button"
                   onClick={() => toggleCategory(cat)}
                   aria-expanded={!isCollapsed}
-                  className="mb-1 flex w-full items-center justify-between rounded px-1 py-0.5 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-[#848d9a] transition-ui hover:text-[#d0d5dd]"
+                  className="mb-1 flex w-full items-center justify-between rounded px-1 py-0.5 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-[#9aa3b0] transition-ui hover:text-[#d0d5dd]"
                 >
                   <span className="flex items-center gap-1.5">
                     {isCollapsed ? (
@@ -210,7 +212,7 @@ export function NodeLibrary({
                     />
                     {CATEGORY_LABELS[cat]}
                   </span>
-                  <span className="mono text-[9.5px] font-normal text-[#6f7785]">{items.length}</span>
+                  <span className="mono text-[9.5px] font-normal text-[#9aa3b0]">{items.length}</span>
                 </button>
 
                 {!isCollapsed && (
@@ -240,7 +242,7 @@ export function NodeLibrary({
                                 aria-hidden="true"
                               />
                             </div>
-                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[9px] text-[#848d9a]">
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[9px] text-[#9aa3b0]">
                               {spec.engine_kind === 'neural' ? (
                                 <span
                                   className="mono inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-sm border border-[#f0a020]/30 bg-[#f0a020]/10 px-1 py-[1px] font-medium uppercase text-[#f5b84d]"

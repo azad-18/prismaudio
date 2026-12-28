@@ -302,6 +302,12 @@ export function SpectrogramEditor({
           ref={canvasRef}
           width={960}
           height={210}
+          role="img"
+          aria-label={
+            spectrogram
+              ? `Log-frequency spectrogram for ${spectrogramLabel || 'audio artifact'}, ${spectrogram.duration_sec.toFixed(1)} seconds, ${patches.length} surgical patches`
+              : 'Empty spectrogram display'
+          }
           onPointerDown={(e) => {
             if (!canEditPatches || !spectrogram) return;
             const c = toCanvasCoords(e);
@@ -331,7 +337,7 @@ export function SpectrogramEditor({
           className={`block h-full w-full ${canEditPatches ? 'cursor-crosshair' : 'cursor-default'}`}
         />
         {!spectrogram && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-4 text-center text-[11.5px] text-[#848d9a]">
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-4 text-center text-[11.5px] text-[#9aa3b0]">
             Run the pipeline or click “Spec” on any audio module to inspect its log-frequency spectrogram.
           </div>
         )}

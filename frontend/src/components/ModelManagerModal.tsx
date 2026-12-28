@@ -80,7 +80,7 @@ export function ModelManagerModal({
           type="button"
           onClick={() => dialogRef.current?.close()}
           aria-label="Close Model Manager"
-          className="rounded-sm p-1 text-[#848d9a] transition-ui hover:bg-white/[0.08] hover:text-[#f1f3f5]"
+          className="rounded-sm p-1 text-[#9aa3b0] transition-ui hover:bg-white/[0.08] hover:text-[#f1f3f5]"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -103,7 +103,7 @@ export function ModelManagerModal({
               { k: 'Profile', v: hardware.recommended_profile },
             ].map((item) => (
               <div key={item.k} className="hw-lcd rounded-md p-2.5">
-                <div className="flex items-center gap-1 text-[9.5px] font-semibold uppercase tracking-[0.07em] text-[#848d9a]">
+                <div className="flex items-center gap-1 text-[9.5px] font-semibold uppercase tracking-[0.07em] text-[#9aa3b0]">
                   <Cpu className="h-3 w-3" aria-hidden="true" />
                   {item.k}
                 </div>

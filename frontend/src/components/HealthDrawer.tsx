@@ -78,7 +78,7 @@ export function HealthPanel({
   const active = afterHealth || beforeHealth;
   if (!active) {
     return (
-      <div className="flex h-full items-center justify-center px-4 text-center text-[11.5px] text-[#848d9a]">
+      <div className="flex h-full items-center justify-center px-4 text-center text-[11.5px] text-[#9aa3b0]">
         Connect a Signal Health Scorecard module and run the pipeline to inspect diagnostics and Auto-Fix plans.
       </div>
     );
@@ -104,7 +104,7 @@ export function HealthPanel({
     <div className="studio-scroll flex h-full items-stretch gap-2 overflow-x-auto px-3 py-2.5">
       {/* Radial Health Gauge */}
       <div className="hw-module flex w-[118px] shrink-0 flex-col items-center justify-center rounded-md p-2">
-        <div className="text-[9px] font-semibold uppercase tracking-[0.09em] text-[#848d9a]">
+        <div className="text-[9px] font-semibold uppercase tracking-[0.09em] text-[#9aa3b0]">
           {afterHealth && beforeHealth ? 'Output Health' : 'Health Score'}
         </div>
         <div className="mt-1.5">
@@ -180,7 +180,7 @@ export function HealthPanel({
             key={m.label}
             className="hw-lcd w-[108px] overflow-hidden rounded-sm px-2 py-1.5"
           >
-            <div className="flex items-center justify-between gap-1 whitespace-nowrap text-[8.5px] font-semibold uppercase tracking-[0.06em] text-[#848d9a]">
+            <div className="flex items-center justify-between gap-1 whitespace-nowrap text-[8.5px] font-semibold uppercase tracking-[0.06em] text-[#9aa3b0]">
               <span>{m.label}</span>
               {m.delta && (
                 <span
@@ -270,7 +270,7 @@ export function HealthPanel({
 export function BleedXRayPanel({ xray }: { xray: BleedXRayReport | null }) {
   if (!xray) {
     return (
-      <div className="flex h-full items-center justify-center px-4 text-center text-[11.5px] text-[#848d9a]">
+      <div className="flex h-full items-center justify-center px-4 text-center text-[11.5px] text-[#9aa3b0]">
         Run a pipeline with a Bleed X-Ray Verifier module to audit energy conservation and cross-stem bleed.
       </div>
     );
@@ -290,7 +290,7 @@ export function BleedXRayPanel({ xray }: { xray: BleedXRayReport | null }) {
           showValue={false}
         />
         <div className="min-w-0">
-          <div className="flex items-center gap-1 text-[9.5px] font-semibold uppercase tracking-[0.07em] text-[#848d9a]">
+          <div className="flex items-center gap-1 text-[9.5px] font-semibold uppercase tracking-[0.07em] text-[#9aa3b0]">
             <ShieldCheck
               className={`h-3 w-3 shrink-0 ${
                 xray.energy_conserved ? 'text-[#3ecf8e]' : 'text-[#f0a020]'
@@ -310,7 +310,7 @@ export function BleedXRayPanel({ xray }: { xray: BleedXRayReport | null }) {
 
       {/* Stem Energy Share Meters */}
       <div className="hw-module flex w-[236px] shrink-0 flex-col gap-1.5 rounded-md p-3">
-        <div className="text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#848d9a]">
+        <div className="text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#9aa3b0]">
           Stem Energy Share
         </div>
         {xray.stem_names.map((name) => {
@@ -338,7 +338,7 @@ export function BleedXRayPanel({ xray }: { xray: BleedXRayReport | null }) {
 
       {/* Pairwise Spectral Overlap Matrix */}
       <div className="hw-module shrink-0 rounded-md p-3">
-        <div className="mb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#848d9a]">
+        <div className="mb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#9aa3b0]">
           Pairwise Cross-Bleed Correlation
         </div>
         <table className="mono border-separate border-spacing-1 text-[10px]">
@@ -347,7 +347,7 @@ export function BleedXRayPanel({ xray }: { xray: BleedXRayReport | null }) {
             <tr>
               <th scope="col" className="sr-only">Stem</th>
               {xray.stem_names.map((n) => (
-                <th scope="col" key={n} className="px-1.5 font-medium capitalize text-[#848d9a]">
+                <th scope="col" key={n} className="px-1.5 font-medium capitalize text-[#9aa3b0]">
                   {n.slice(0, 4)}
                 </th>
               ))}
@@ -356,7 +356,7 @@ export function BleedXRayPanel({ xray }: { xray: BleedXRayReport | null }) {
           <tbody>
             {xray.stem_names.map((a) => (
               <tr key={a}>
-                <th scope="row" className="pr-1.5 text-left font-medium capitalize text-[#848d9a]">
+                <th scope="row" className="pr-1.5 text-left font-medium capitalize text-[#9aa3b0]">
                   {a.slice(0, 4)}
                 </th>
                 {xray.stem_names.map((b) => {

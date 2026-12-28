@@ -68,7 +68,7 @@ export const PrismNode = memo(({ data, selected }: NodeProps) => {
           <div className="truncate text-[12px] font-semibold tracking-tight text-[#f1f3f5] leading-snug">
             {label || spec.label}
           </div>
-          <div className="mt-1 flex items-center gap-1.5 text-[9px] text-[#848d9a]">
+          <div className="mt-1 flex items-center gap-1.5 text-[9px] text-[#9aa3b0]">
             <span
               className="mono inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-sm border px-1 py-[1px] font-semibold uppercase tracking-wider"
               style={
@@ -92,9 +92,9 @@ export const PrismNode = memo(({ data, selected }: NodeProps) => {
               )}
               {spec.engine_kind === 'neural' ? 'AI' : 'DSP'}
             </span>
-            <span className="mono uppercase tracking-wider text-[#737c89]">{spec.category}</span>
-            <span aria-hidden="true" className="text-[#4a515c]">·</span>
-            <span className="truncate text-[#848d9a]">{spec.license}</span>
+            <span className="mono uppercase tracking-wider text-[#a0aab8]">{spec.category}</span>
+            <span aria-hidden="true" className="text-[#5e6775]">·</span>
+            <span className="truncate text-[#a0aab8]">{spec.license}</span>
           </div>
         </div>
 

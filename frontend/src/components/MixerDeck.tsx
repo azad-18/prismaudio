@@ -66,7 +66,7 @@ export function StemMixerPanel({
 }) {
   if (!stems.length) {
     return (
-      <div className="flex h-full items-center justify-center px-4 text-center text-[11.5px] text-[#848d9a]">
+      <div className="flex h-full items-center justify-center px-4 text-center text-[11.5px] text-[#9aa3b0]">
         Run a separation module (Cascade Peel, Mid/Side, HPSS, or 4-Band Crossover) to audition and mix stems live.
       </div>
     );
@@ -79,7 +79,7 @@ export function StemMixerPanel({
       {/* Master Control Rail */}
       <div className="flex w-[108px] shrink-0 flex-col justify-between gap-2 border-r border-white/[0.08] pr-2.5">
         <div>
-          <div className="text-[9px] font-semibold uppercase tracking-[0.09em] text-[#848d9a]">
+          <div className="text-[9px] font-semibold uppercase tracking-[0.09em] text-[#9aa3b0]">
             Stem Bus
           </div>
           <div className="mono mt-0.5 text-[10px] text-[#aab2bd]">
@@ -149,7 +149,7 @@ export function StemMixerPanel({
                 className={`flex flex-1 items-center justify-center gap-1 rounded-sm border py-0.5 text-[9.5px] font-semibold transition-ui ${
                   s.muted
                     ? 'border-[#e5534b]/50 bg-[#e5534b]/22 text-[#f07a73]'
-                    : 'border-white/[0.08] bg-[#121417] text-[#848d9a] hover:text-[#f1f3f5]'
+                    : 'border-white/[0.08] bg-[#121417] text-[#9aa3b0] hover:text-[#f1f3f5]'
                 }`}
               >
                 {s.muted ? (
@@ -167,7 +167,7 @@ export function StemMixerPanel({
                 className={`flex-1 rounded-sm border py-0.5 text-[9.5px] font-semibold transition-ui ${
                   s.solo
                     ? 'border-[#f0a020]/50 bg-[#f0a020]/22 text-[#f5b84d]'
-                    : 'border-white/[0.08] bg-[#121417] text-[#848d9a] hover:text-[#f1f3f5]'
+                    : 'border-white/[0.08] bg-[#121417] text-[#9aa3b0] hover:text-[#f1f3f5]'
                 }`}
               >
                 S
@@ -176,7 +176,7 @@ export function StemMixerPanel({
 
             <div className="space-y-1.5">
               <div>
-                <div className="flex justify-between text-[9px] text-[#848d9a]">
+                <div className="flex justify-between text-[9px] text-[#9aa3b0]">
                   <span
                     className="cursor-pointer select-none"
                     title="Double-click to reset gain"
@@ -207,7 +207,7 @@ export function StemMixerPanel({
               </div>
 
               <div>
-                <div className="flex justify-between text-[9px] text-[#848d9a]">
+                <div className="flex justify-between text-[9px] text-[#9aa3b0]">
                   <span
                     className="cursor-pointer select-none"
                     title="Double-click to center pan"
@@ -325,10 +325,10 @@ export function TransportBar(props: MixerDeckProps) {
         </button>
 
         {/* LCD Timecode (shown when viewport has comfortable room) */}
-        <div className="hw-lcd mono hidden items-center rounded-sm px-2 py-1 text-[10px] text-[#e6e9ed] xl:inline-flex">
+        <div className="hw-lcd mono hidden items-center rounded-sm px-2 py-1 text-[10px] text-[#e6e9ed] 2xl:inline-flex">
           <span>{fmtTime(playTime)}</span>
-          <span className="mx-1 text-[#6f7785]">/</span>
-          <span className="text-[#848d9a]">{fmtTime(duration)}</span>
+          <span className="mx-1 text-[#9aa3b0]">/</span>
+          <span className="text-[#9aa3b0]">{fmtTime(duration)}</span>
         </div>
 
         {/* Orig / Proc / Fade / Null Segmented Switch */}
@@ -357,7 +357,7 @@ export function TransportBar(props: MixerDeckProps) {
                     : m.id === 'A'
                     ? 'bg-[#2a2f37] text-[#f1f3f5]'
                     : 'bg-[#2ec4d6]/20 text-[#66d6e4] ring-1 ring-inset ring-[#2ec4d6]/40'
-                  : 'text-[#848d9a] hover:text-[#e6e9ed]'
+                  : 'text-[#9aa3b0] hover:text-[#e6e9ed]'
               }`}
             >
               {m.label}
@@ -367,7 +367,7 @@ export function TransportBar(props: MixerDeckProps) {
 
         {monitorMode === 'AB' && (
           <div className="flex items-center gap-1">
-            <span className="mono text-[9px] text-[#848d9a]">A</span>
+            <span className="mono text-[9px] text-[#9aa3b0]">A</span>
             <input
               type="range"
               aria-label="A/B crossfade"
@@ -386,7 +386,7 @@ export function TransportBar(props: MixerDeckProps) {
               }
               onChange={(e) => onChangeAbMix(parseFloat(e.target.value))}
             />
-            <span className="mono text-[9px] text-[#848d9a]">B</span>
+            <span className="mono text-[9px] text-[#9aa3b0]">B</span>
           </div>
         )}
 
@@ -398,7 +398,7 @@ export function TransportBar(props: MixerDeckProps) {
           className={`inline-flex whitespace-nowrap items-center gap-1 rounded-sm border px-2 py-1 text-[9.5px] font-semibold transition-ui ${
             lufsMatch
               ? 'border-[#3ecf8e]/40 bg-[#3ecf8e]/14 text-[#5ad9a0]'
-              : 'border-white/[0.08] bg-[#16181c] text-[#848d9a] hover:text-[#e6e9ed]'
+              : 'border-white/[0.08] bg-[#16181c] text-[#9aa3b0] hover:text-[#e6e9ed]'
           }`}
         >
           <Scale className="h-3 w-3" aria-hidden="true" />
@@ -411,7 +411,7 @@ export function TransportBar(props: MixerDeckProps) {
           aria-expanded={dockOpen}
           aria-label={dockOpen ? 'Collapse bottom dock' : 'Expand bottom dock'}
           title={dockOpen ? 'Collapse dock' : 'Expand dock'}
-          className="flex h-6 w-6 items-center justify-center rounded-sm border border-white/[0.08] bg-[#16181c] text-[#848d9a] transition-ui hover:border-white/[0.18] hover:text-[#f1f3f5]"
+          className="flex h-6 w-6 items-center justify-center rounded-sm border border-white/[0.08] bg-[#16181c] text-[#9aa3b0] transition-ui hover:border-white/[0.18] hover:text-[#f1f3f5]"
         >
           {dockOpen ? (
             <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
