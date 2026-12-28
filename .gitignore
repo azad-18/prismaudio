@@ -1,0 +1,24 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+*.log
+
+# PrismAudio runtime cache & uploads
+.prismaudio/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+.env
+.env.*
