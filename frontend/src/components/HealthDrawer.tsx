@@ -135,7 +135,7 @@ export function HealthPanel({
             tone: 'neutral',
           },
           {
-            label: 'True Peak',
+            label: 'Peak',
             val: `${active.true_peak_db.toFixed(1)} dB`,
             delta:
               beforeHealth && afterHealth
@@ -144,7 +144,7 @@ export function HealthPanel({
             tone: active.true_peak_db > -0.3 ? 'warn' : 'ok',
           },
           {
-            label: 'Est. SNR',
+            label: 'SNR',
             val: `${active.estimated_snr_db.toFixed(1)} dB`,
             delta:
               beforeHealth && afterHealth
@@ -170,7 +170,7 @@ export function HealthPanel({
             tone: active.phase_correlation < 0 ? 'bad' : 'ok',
           },
           {
-            label: 'Hum / Clk',
+            label: 'Hum',
             val: active.hum_detected_hz ? `${active.hum_detected_hz}Hz` : `${active.click_events} clk`,
             delta: active.hum_detected_hz ? 'Resid' : 'Clean',
             tone: active.hum_detected_hz ? 'warn' : 'ok',
@@ -178,7 +178,7 @@ export function HealthPanel({
         ].map((m) => (
           <div
             key={m.label}
-            className="hw-lcd w-[102px] rounded-sm px-2 py-1.5"
+            className="hw-lcd w-[108px] overflow-hidden rounded-sm px-2 py-1.5"
           >
             <div className="flex items-center justify-between gap-1 whitespace-nowrap text-[8.5px] font-semibold uppercase tracking-[0.06em] text-[#848d9a]">
               <span>{m.label}</span>

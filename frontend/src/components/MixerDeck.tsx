@@ -77,7 +77,7 @@ export function StemMixerPanel({
   return (
     <div className="studio-scroll flex h-full items-stretch gap-2 overflow-x-auto px-3 py-2.5">
       {/* Master Control Rail */}
-      <div className="flex w-[124px] shrink-0 flex-col justify-between gap-2 border-r border-white/[0.08] pr-3">
+      <div className="flex w-[108px] shrink-0 flex-col justify-between gap-2 border-r border-white/[0.08] pr-2.5">
         <div>
           <div className="text-[9px] font-semibold uppercase tracking-[0.09em] text-[#848d9a]">
             Stem Bus
@@ -91,23 +91,23 @@ export function StemMixerPanel({
           <button
             type="button"
             onClick={playing ? onStop : onPlayStems}
-            className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-3 py-1.5 text-[11px] font-semibold transition-ui ${
+            className={`inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-sm px-2 py-1.5 text-[10.5px] font-semibold transition-ui ${
               playing
                 ? 'border border-[#f0a020]/45 bg-[#f0a020]/18 text-[#f5b84d] hover:bg-[#f0a020]/28'
                 : 'bg-[#3ecf8e] text-[#082418] hover:bg-[#52d99c]'
             }`}
           >
             {playing ? (
-              <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+              <Pause className="h-3 w-3" aria-hidden="true" />
             ) : (
-              <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+              <Play className="h-3 w-3 fill-current" aria-hidden="true" />
             )}
-            {playing ? 'Stop Mix' : 'Play All'}
+            {playing ? 'Stop' : 'Play All'}
           </button>
           <button
             type="button"
             onClick={onExportZip}
-            className="inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-sm border border-white/[0.1] bg-[#1c1f24] px-2.5 py-1 text-[10.5px] font-medium text-[#d5dae0] transition-ui hover:border-white/[0.2] hover:bg-[#252930]"
+            className="inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-sm border border-white/[0.1] bg-[#1c1f24] px-2 py-1 text-[10px] font-medium text-[#d5dae0] transition-ui hover:border-white/[0.2] hover:bg-[#252930]"
           >
             <Download className="h-3 w-3" aria-hidden="true" />
             Export ZIP
@@ -122,7 +122,7 @@ export function StemMixerPanel({
         return (
           <div
             key={s.id}
-            className={`hw-module relative flex w-[142px] shrink-0 flex-col justify-between gap-1.5 overflow-hidden rounded-md p-2.5 transition-ui ${
+            className={`hw-module relative flex w-[132px] shrink-0 flex-col justify-between gap-1.5 overflow-hidden rounded-md p-2 transition-ui ${
               effectiveMuted ? 'opacity-55' : 'opacity-100'
             }`}
           >
@@ -295,22 +295,22 @@ export function TransportBar(props: MixerDeckProps) {
             aria-selected={activeTab === id && dockOpen}
             onClick={() => onSetTab(id)}
             title={`${label} (Shortcut: ${keyHint})`}
-            className="hw-tab inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 text-[11px] font-medium text-[#9ca4b0] transition-ui hover:text-[#f1f3f5]"
+            className="hw-tab inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-2 text-[10.5px] font-medium text-[#9ca4b0] transition-ui hover:text-[#f1f3f5]"
           >
-            <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
             <span>{label}</span>
           </button>
         ))}
       </div>
 
       {/* LUFS-Matched A/B/Null Transport Console */}
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1">
         <button
           type="button"
           disabled={!artifactA || !artifactB}
           onClick={() => (playing ? onStop() : onPlayAB(monitorMode))}
           title="Play / Stop A/B Comparator (Space)"
-          className={`inline-flex whitespace-nowrap items-center gap-1 rounded-sm border px-2.5 py-1 text-[10.5px] font-semibold transition-ui disabled:opacity-40 ${
+          className={`inline-flex whitespace-nowrap items-center gap-1 rounded-sm border px-2 py-1 text-[10px] font-semibold transition-ui disabled:opacity-40 ${
             playing
               ? 'border-[#f0a020]/50 bg-[#f0a020]/18 text-[#f5b84d]'
               : 'border-[#3ecf8e]/35 bg-[#3ecf8e]/14 text-[#5ad9a0] hover:bg-[#3ecf8e]/24'
@@ -324,8 +324,8 @@ export function TransportBar(props: MixerDeckProps) {
           {playing ? 'Stop' : 'A/B'}
         </button>
 
-        {/* LCD Timecode */}
-        <div className="hw-lcd mono hidden items-center rounded-sm px-2 py-1 text-[10px] text-[#e6e9ed] sm:inline-flex">
+        {/* LCD Timecode (shown when viewport has comfortable room) */}
+        <div className="hw-lcd mono hidden items-center rounded-sm px-2 py-1 text-[10px] text-[#e6e9ed] xl:inline-flex">
           <span>{fmtTime(playTime)}</span>
           <span className="mx-1 text-[#6f7785]">/</span>
           <span className="text-[#848d9a]">{fmtTime(duration)}</span>
