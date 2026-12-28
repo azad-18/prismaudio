@@ -4,33 +4,40 @@
 :root {
   color-scheme: dark;
 
-  /* UI/UX Pro Max — Dark Mode (OLED) Studio Tokens */
-  --bg-void: #070a11;
-  --bg-canvas: #0a0f1c;
-  --bg-panel: #0f172a;
-  --bg-card: #151e31;
-  --bg-elevated: #1c273e;
+  /* Pro-Studio Hardware Dark — Neutral Graphite Chassis (Ableton / FabFilter / DaVinci) */
+  --bg-void: #0d0e10;
+  --bg-chassis: #121417;
+  --bg-panel: #16181c;
+  --bg-surface: #1d2025;
+  --bg-elevated: #252930;
+  --bg-inset: #0e1013;
 
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
+  --border: rgba(255, 255, 255, 0.075);
+  --border-subtle: rgba(255, 255, 255, 0.05);
+  --border-strong: rgba(255, 255, 255, 0.14);
 
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --text-primary: #f1f3f5;
+  --text-secondary: #aab2bd;
+  --text-muted: #848d9a;
 
-  /* Studio Purple + Electric Indigo + Waveform Green */
-  --color-primary: #7c3aed;
-  --color-secondary: #6366f1;
-  --color-accent: #22c55e;
-  --color-destructive: #ef4444;
+  /* Calibrated Hardware LED Accents */
+  --accent-amber: #f0a020;
+  --accent-amber-soft: rgba(240, 160, 32, 0.14);
+  --accent-cyan: #2ec4d6;
+  --accent-cyan-soft: rgba(46, 196, 214, 0.13);
+  --accent-green: #3ecf8e;
+  --accent-green-soft: rgba(62, 207, 142, 0.13);
+  --accent-steel: #84a9dc;
+  --accent-red: #e5534b;
+  --accent-red-soft: rgba(229, 83, 75, 0.14);
 
   /* Semantic DAG Signal Ports */
-  --port-audio: #22d3ee;
-  --port-stems: #a78bfa;
-  --port-analysis: #22c55e;
-  --port-mask: #f59e0b;
+  --port-audio: #2ec4d6;
+  --port-stems: #84a9dc;
+  --port-analysis: #3ecf8e;
+  --port-mask: #f0a020;
 
-  --scrollbar-thumb: rgba(148, 163, 184, 0.24);
+  --scrollbar-thumb: rgba(166, 173, 184, 0.22);
   --scrollbar-track: transparent;
 }
 
@@ -64,34 +71,98 @@ button:disabled {
   cursor: not-allowed;
 }
 
-/* Visible WCAG-compliant focus rings across all interactive controls */
+/* Visible WCAG-compliant focus outlines across interactive controls */
 button:focus-visible,
 a:focus-visible,
 select:focus-visible,
-input:focus-visible {
-  outline: 2px solid var(--color-primary);
+input:focus-visible,
+[role="separator"]:focus-visible {
+  outline: 2px solid var(--accent-amber);
   outline-offset: 2px;
 }
 
 .mono {
-  font-family: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+  font-family: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
   font-variant-numeric: tabular-nums;
 }
 
-/* Hairline specular card surface */
-.studio-card {
-  background: linear-gradient(180deg, rgba(25, 33, 52, 0.94) 0%, rgba(19, 26, 42, 0.96) 100%);
+/* Machined hardware module card */
+.hw-module {
+  background: linear-gradient(180deg, #1e2127 0%, #191c21 100%);
   border: 1px solid var(--border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 
-.studio-surface {
-  background: var(--bg-panel);
-  border-color: var(--border);
+/* Recessed LCD / telemetry readout well */
+.hw-lcd {
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
 }
 
+/* Tactile button transition */
 .transition-ui {
-  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
+}
+
+/* Resizable split-pane handles */
+.split-handle {
+  position: relative;
+  flex-shrink: 0;
+  background: var(--bg-chassis);
+  transition: background-color 150ms ease;
+  user-select: none;
+  touch-action: none;
+}
+.split-handle-col {
+  width: 5px;
+  cursor: col-resize;
+  border-inline: 1px solid var(--border-subtle);
+}
+.split-handle-row {
+  height: 5px;
+  cursor: row-resize;
+  border-block: 1px solid var(--border-subtle);
+}
+.split-handle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  transition: background-color 150ms ease, opacity 150ms ease;
+}
+.split-handle-col::after {
+  width: 1px;
+  height: 28px;
+}
+.split-handle-row::after {
+  width: 36px;
+  height: 1px;
+}
+.split-handle:hover,
+.split-handle[data-dragging="true"] {
+  background: rgba(240, 160, 32, 0.12);
+}
+.split-handle:hover::after,
+.split-handle[data-dragging="true"]::after {
+  background: var(--accent-amber);
+}
+
+/* Accessible tab underline — shape-based indicator (forced-colors safe) */
+.hw-tab {
+  position: relative;
+}
+.hw-tab[aria-selected="true"] {
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+}
+.hw-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 6px 0;
+  border-block-end: 2px solid var(--accent-amber);
 }
 
 /* Scrollbars (standard + WebKit fallback) */
@@ -100,12 +171,9 @@ input:focus-visible {
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 @supports not (scrollbar-color: auto) {
-  .studio-scroll {
-    scrollbar-width: auto;
-  }
   .studio-scroll::-webkit-scrollbar {
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
   }
   .studio-scroll::-webkit-scrollbar-thumb {
     background: var(--scrollbar-thumb);
@@ -116,13 +184,14 @@ input:focus-visible {
   }
 }
 
-/* Accessible styled native range slider */
+/* Precision horizontal hardware fader slider */
 input[type="range"].prism-slider {
   --slider-track-size: 4px;
-  --slider-thumb-size: 13px;
-  --slider-track-color: rgba(148, 163, 184, 0.22);
-  --slider-fill-color: var(--color-primary);
-  --slider-thumb-color: #f8fafc;
+  --slider-thumb-w: 10px;
+  --slider-thumb-h: 14px;
+  --slider-track-color: rgba(255, 255, 255, 0.1);
+  --slider-fill-color: var(--accent-amber);
+  --slider-thumb-color: #e6e9ed;
   --attr-min: 0;
   --attr-max: 100;
   --control-value: 50;
@@ -141,55 +210,115 @@ input[type="range"].prism-slider {
 
 input[type="range"].prism-slider::-webkit-slider-runnable-track {
   height: var(--slider-track-size);
-  border-radius: 999px;
+  border-radius: 2px;
   background: linear-gradient(
     to right,
     var(--slider-fill-color) var(--slider-progress),
     var(--slider-track-color) var(--slider-progress)
   );
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65);
 }
 
 input[type="range"].prism-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: var(--slider-thumb-size);
-  height: var(--slider-thumb-size);
-  margin-top: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
-  border-radius: 50%;
-  border: 2px solid var(--slider-fill-color);
-  background: var(--slider-thumb-color);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
-  transition: transform 140ms ease;
+  width: var(--slider-thumb-w);
+  height: var(--slider-thumb-h);
+  margin-top: calc((var(--slider-track-size) - var(--slider-thumb-h)) / 2);
+  border-radius: 2px;
+  border: 1px solid rgba(0, 0, 0, 0.65);
+  background: linear-gradient(180deg, #f4f6f8 0%, #c6ccd4 100%);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  transition: transform 110ms ease, background 110ms ease;
 }
 
 input[type="range"].prism-slider:hover::-webkit-slider-thumb {
-  transform: scale(1.12);
+  background: linear-gradient(180deg, #ffffff 0%, #dce1e7 100%);
+  transform: scale(1.06);
 }
 
 input[type="range"].prism-slider::-moz-range-track {
   height: var(--slider-track-size);
-  border-radius: 999px;
+  border-radius: 2px;
   background: var(--slider-track-color);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65);
 }
 
 input[type="range"].prism-slider::-moz-range-progress {
   height: var(--slider-track-size);
-  border-radius: 999px;
+  border-radius: 2px;
   background: var(--slider-fill-color);
 }
 
 input[type="range"].prism-slider::-moz-range-thumb {
-  width: var(--slider-thumb-size);
-  height: var(--slider-thumb-size);
-  border-radius: 50%;
-  border: 2px solid var(--slider-fill-color);
-  background: var(--slider-thumb-color);
+  width: var(--slider-thumb-w);
+  height: var(--slider-thumb-h);
+  border-radius: 2px;
+  border: 1px solid rgba(0, 0, 0, 0.65);
+  background: linear-gradient(180deg, #f4f6f8 0%, #c6ccd4 100%);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
 }
 
 input[type="range"].prism-slider:focus-visible {
   outline: 2px solid var(--slider-fill-color);
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: 3px;
+}
+
+input[type="range"].prism-slider-bipolar::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(255, 255, 255, 0.1) calc(50% - 0.5px),
+    rgba(255, 255, 255, 0.35) calc(50% - 0.5px),
+    rgba(255, 255, 255, 0.35) calc(50% + 0.5px),
+    rgba(255, 255, 255, 0.1) calc(50% + 0.5px),
+    rgba(255, 255, 255, 0.1) 100%
+  );
+}
+input[type="range"].prism-slider-bipolar::-moz-range-progress {
+  background: transparent;
+}
+
+/* Native hardware toggle switch (backed by native checkbox) */
+input[type="checkbox"].hw-switch {
+  appearance: none;
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: #0e1013;
+  border: 1px solid var(--border-strong);
+  transition: background-color 140ms ease, border-color 140ms ease;
+  flex-shrink: 0;
+}
+input[type="checkbox"].hw-switch::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #8d96a3;
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+input[type="checkbox"].hw-switch:checked {
+  background: rgba(240, 160, 32, 0.22);
+  border-color: var(--accent-amber);
+}
+input[type="checkbox"].hw-switch:checked::before {
+  transform: translateX(14px);
+  background: var(--accent-amber);
+}
+
+/* Custom select dropdown styling */
+select.hw-select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238d96a3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  padding-right: 28px;
 }
 
 /* Native <dialog> modal styling */
@@ -197,56 +326,70 @@ dialog.prism-dialog {
   margin: auto;
   padding: 0;
   border: 1px solid var(--border-strong);
-  border-radius: 16px;
-  background: linear-gradient(180deg, #131b2e 0%, #0d1424 100%);
+  border-radius: 10px;
+  background: #16181c;
   color: var(--text-primary);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 32px 80px rgba(0, 0, 0, 0.78);
-  max-width: 740px;
-  width: min(92vw, 740px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 28px 72px rgba(0, 0, 0, 0.82);
+  max-width: 720px;
+  width: min(92vw, 720px);
   max-height: 84vh;
 }
 dialog.prism-dialog:modal {
   overscroll-behavior: contain;
 }
 dialog.prism-dialog::backdrop {
-  background: rgba(3, 6, 12, 0.76);
-  backdrop-filter: blur(8px);
+  background: rgba(6, 7, 9, 0.78);
+  backdrop-filter: blur(4px);
   overflow: hidden;
   overscroll-behavior: contain;
 }
 
-/* React Flow OLED canvas styling */
+/* React Flow Pro Graphite Canvas */
 .react-flow__background {
-  background:
-    radial-gradient(ellipse 65% 45% at 50% 0%, rgba(124, 58, 237, 0.09), transparent 70%),
-    radial-gradient(ellipse 40% 35% at 88% 95%, rgba(34, 197, 94, 0.06), transparent 65%),
-    var(--bg-void);
+  background-color: var(--bg-void);
 }
 .react-flow__controls {
-  border: 1px solid var(--border) !important;
-  border-radius: 10px !important;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 6px !important;
   overflow: hidden;
-  backdrop-filter: blur(8px);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55) !important;
 }
 .react-flow__controls-button {
-  background: rgba(15, 23, 42, 0.9) !important;
+  background: #16181c !important;
   border-bottom: 1px solid var(--border) !important;
   color: var(--text-secondary) !important;
   fill: var(--text-secondary) !important;
-  transition: background-color 150ms ease, color 150ms ease;
+  width: 26px !important;
+  height: 26px !important;
+  transition: background-color 130ms ease, color 130ms ease;
 }
 .react-flow__controls-button:hover {
-  background: rgba(124, 58, 237, 0.22) !important;
-  color: #ffffff !important;
-  fill: #ffffff !important;
+  background: #252930 !important;
+  color: var(--accent-amber) !important;
+  fill: var(--accent-amber) !important;
+}
+.react-flow__minimap {
+  background: #121417 !important;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 6px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5) !important;
+  overflow: hidden;
 }
 .react-flow__edge-path {
-  stroke-width: 2.2 !important;
-  filter: drop-shadow(0 0 3px rgba(99, 102, 241, 0.35));
+  stroke-width: 2 !important;
+  transition: stroke-width 140ms ease, opacity 140ms ease;
+}
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke-width: 3 !important;
+  filter: drop-shadow(0 0 4px rgba(240, 160, 32, 0.45));
 }
 .react-flow__attribution {
   display: none !important;
+}
+
+/* Subtle scrollable fade utility */
+.fade-scroll-x {
+  mask-image: linear-gradient(to right, transparent 0, black 8px, black calc(100% - 8px), transparent 100%);
 }
 
 /* Respect prefers-reduced-motion */

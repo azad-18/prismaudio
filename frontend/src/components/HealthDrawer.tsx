@@ -1,5 +1,11 @@
 import { AlertTriangle, CheckCircle2, ShieldCheck, Wand2 } from 'lucide-react';
-import type { BleedXRayReport, FixSuggestion, HealthReport, MusicInfoReport } from '../types/graph';
+import {
+  STEM_COLORS,
+  type BleedXRayReport,
+  type FixSuggestion,
+  type HealthReport,
+  type MusicInfoReport,
+} from '../types/graph';
 
 interface HealthPanelProps {
   beforeHealth: HealthReport | null;
@@ -13,7 +19,7 @@ function RadialGauge({
   value,
   grade,
   color,
-  size = 68,
+  size = 66,
   showValue = true,
 }: {
   value: number;
@@ -22,7 +28,7 @@ function RadialGauge({
   size?: number;
   showValue?: boolean;
 }) {
-  const stroke = 6;
+  const stroke = 5;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const clamped = Math.max(0, Math.min(100, value));
@@ -36,7 +42,7 @@ function RadialGauge({
           cy={size / 2}
           r={r}
           fill="none"
-          stroke="rgba(148,163,184,0.16)"
+          stroke="rgba(255,255,255,0.09)"
           strokeWidth={stroke}
         />
         <circle
@@ -46,17 +52,17 @@ function RadialGauge({
           fill="none"
           stroke={color}
           strokeWidth={stroke}
-          strokeLinecap="round"
+          strokeLinecap="butt"
           strokeDasharray={c}
           strokeDashoffset={offset}
-          style={{ filter: `drop-shadow(0 0 6px ${color}66)`, transition: 'stroke-dashoffset 450ms ease' }}
+          style={{ transition: 'stroke-dashoffset 380ms ease' }}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-        <span className={`mono font-bold ${showValue ? 'text-lg' : 'text-xs'}`} style={{ color }}>
+        <span className={`mono font-bold ${showValue ? 'text-lg' : 'text-[11px]'}`} style={{ color }}>
           {grade}
         </span>
-        {showValue && <span className="mono mt-0.5 text-[9.5px] text-slate-300">{clamped}</span>}
+        {showValue && <span className="mono mt-0.5 text-[9.5px] text-[#c5cbd3]">{clamped}</span>}
       </div>
     </div>
   );
@@ -72,18 +78,18 @@ export function HealthPanel({
   const active = afterHealth || beforeHealth;
   if (!active) {
     return (
-      <div className="flex h-full items-center justify-center px-4 text-xs text-slate-400">
-        Connect a Signal Health Scorecard node and run the pipeline to inspect objective audio diagnostics and Auto-Fix plans.
+      <div className="flex h-full items-center justify-center px-4 text-center text-[11.5px] text-[#848d9a]">
+        Connect a Signal Health Scorecard module and run the pipeline to inspect diagnostics and Auto-Fix plans.
       </div>
     );
   }
 
   const gaugeColor =
     active.health_score >= 85
-      ? '#22c55e'
+      ? '#3ecf8e'
       : active.health_score >= 65
-      ? '#f59e0b'
-      : '#ef4444';
+      ? '#f0a020'
+      : '#e5534b';
 
   const fmtDelta = (a?: number, b?: number, suffix = '') => {
     if (a == null || b == null) return null;
@@ -92,29 +98,31 @@ export function HealthPanel({
     return `${d > 0 ? '+' : ''}${d.toFixed(1)}${suffix}`;
   };
 
+  const suggestions = beforeHealth?.suggestions || active.suggestions;
+
   return (
-    <div className="studio-scroll flex h-full items-stretch gap-3 overflow-x-auto px-3 py-2.5">
+    <div className="studio-scroll flex h-full items-stretch gap-2 overflow-x-auto px-3 py-2.5">
       {/* Radial Health Gauge */}
-      <div className="studio-card flex w-[124px] shrink-0 flex-col items-center justify-center rounded-xl p-2">
-        <div className="text-[9px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+      <div className="hw-module flex w-[118px] shrink-0 flex-col items-center justify-center rounded-md p-2">
+        <div className="text-[9px] font-semibold uppercase tracking-[0.09em] text-[#848d9a]">
           {afterHealth && beforeHealth ? 'Output Health' : 'Health Score'}
         </div>
         <div className="mt-1.5">
-          <RadialGauge value={active.health_score} grade={active.grade} color={gaugeColor} size={66} />
+          <RadialGauge value={active.health_score} grade={active.grade} color={gaugeColor} size={64} />
         </div>
         {beforeHealth && afterHealth && (
-          <div className="mono mt-1 text-[9.5px] font-medium text-emerald-300">
+          <div className="mono mt-1 text-[9.5px] font-medium text-[#5ad9a0]">
             {beforeHealth.grade}({beforeHealth.health_score}) → {afterHealth.grade}({afterHealth.health_score})
           </div>
         )}
         {musicInfo && (
-          <div className="mono mt-1.5 whitespace-nowrap rounded-md border border-violet-400/25 bg-violet-500/15 px-1.5 py-0.5 text-[9px] text-violet-200">
+          <div className="mono hw-lcd mt-1.5 whitespace-nowrap rounded-sm px-1.5 py-0.5 text-[9px] text-[#2ec4d6]">
             {musicInfo.bpm} BPM · {musicInfo.camelot}
           </div>
         )}
       </div>
 
-      {/* 2x3 Metric Cards */}
+      {/* 2x3 LCD Metric Grid */}
       <div className="grid shrink-0 grid-cols-2 gap-1.5 content-center">
         {[
           {
@@ -124,22 +132,25 @@ export function HealthPanel({
               beforeHealth && afterHealth
                 ? fmtDelta(beforeHealth.integrated_lufs, afterHealth.integrated_lufs, ' LU')
                 : null,
+            tone: 'neutral',
           },
           {
-            label: 'Peak',
+            label: 'True Peak',
             val: `${active.true_peak_db.toFixed(1)} dB`,
             delta:
               beforeHealth && afterHealth
                 ? fmtDelta(beforeHealth.true_peak_db, afterHealth.true_peak_db, ' dB')
                 : null,
+            tone: active.true_peak_db > -0.3 ? 'warn' : 'ok',
           },
           {
-            label: 'SNR',
+            label: 'Est. SNR',
             val: `${active.estimated_snr_db.toFixed(1)} dB`,
             delta:
               beforeHealth && afterHealth
                 ? fmtDelta(beforeHealth.estimated_snr_db, afterHealth.estimated_snr_db, ' dB')
                 : null,
+            tone: active.estimated_snr_db < 35 ? 'warn' : 'ok',
           },
           {
             label: 'Clips',
@@ -147,80 +158,108 @@ export function HealthPanel({
             delta:
               beforeHealth && afterHealth && beforeHealth.clipping_samples !== afterHealth.clipping_samples
                 ? `${beforeHealth.clipping_samples}→${afterHealth.clipping_samples}`
+                : active.clipping_samples > 0
+                ? 'Clip'
                 : 'Clean',
+            tone: active.clipping_samples > 0 ? 'bad' : 'ok',
           },
           {
             label: 'Phase',
             val: active.phase_correlation.toFixed(2),
             delta: active.phase_correlation < 0 ? 'Risk' : 'OK',
+            tone: active.phase_correlation < 0 ? 'bad' : 'ok',
           },
           {
-            label: 'Hum',
+            label: 'Hum / Clk',
             val: active.hum_detected_hz ? `${active.hum_detected_hz}Hz` : `${active.click_events} clk`,
             delta: active.hum_detected_hz ? 'Resid' : 'Clean',
+            tone: active.hum_detected_hz ? 'warn' : 'ok',
           },
         ].map((m) => (
           <div
             key={m.label}
-            className="w-[108px] rounded-lg border border-white/[0.07] bg-[#131b2e]/90 px-2.5 py-1.5"
+            className="hw-lcd w-[102px] rounded-sm px-2 py-1.5"
           >
-            <div className="flex items-center justify-between gap-1 whitespace-nowrap text-[8.5px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="flex items-center justify-between gap-1 whitespace-nowrap text-[8.5px] font-semibold uppercase tracking-[0.06em] text-[#848d9a]">
               <span>{m.label}</span>
-              {m.delta && <span className="mono normal-case text-emerald-300">{m.delta}</span>}
+              {m.delta && (
+                <span
+                  className={`mono normal-case ${
+                    m.tone === 'bad'
+                      ? 'text-[#f07a73]'
+                      : m.tone === 'warn'
+                      ? 'text-[#f5b84d]'
+                      : 'text-[#5ad9a0]'
+                  }`}
+                >
+                  {m.delta}
+                </span>
+              )}
             </div>
-            <div className="mono mt-0.5 whitespace-nowrap text-[11.5px] font-semibold text-white">{m.val}</div>
+            <div className="mono mt-0.5 whitespace-nowrap text-[11px] font-semibold text-[#f1f3f5]">
+              {m.val}
+            </div>
           </div>
         ))}
       </div>
 
-      {/* Auto-Fix Suggestions */}
+      {/* Auto-Fix Plan */}
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5">
-        <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.09em] text-emerald-400">
-          <Wand2 className="h-3.5 w-3.5 shrink-0" />
+        <div className="flex items-center gap-1.5 text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#3ecf8e]">
+          <Wand2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate">
             {beforeHealth ? 'Input Auto-Fix Plan' : 'Auto-Fix Plan'}
           </span>
         </div>
-        {(beforeHealth?.suggestions || active.suggestions).length === 0 ? (
-          <div className="flex items-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-200">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            Signal looks clean — no repair nodes needed.
+        {suggestions.length === 0 ? (
+          <div className="flex items-center gap-2 rounded-md border border-[#3ecf8e]/30 bg-[#3ecf8e]/10 px-3 py-2.5 text-[11.5px] text-[#5ad9a0]">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Signal looks clean — no repair modules needed.
           </div>
         ) : (
-          <div className="studio-scroll flex gap-2 overflow-x-auto pb-1">
-            {(beforeHealth?.suggestions || active.suggestions).slice(0, 4).map((s) => (
-              <div
-                key={s.id}
-                className="studio-card flex w-[188px] shrink-0 flex-col justify-between rounded-xl p-2.5 transition-ui hover:border-violet-400/35"
-              >
-                <div>
-                  <div className="flex items-center gap-1.5 text-[10.5px] font-semibold text-white">
-                    <AlertTriangle
-                      className={`h-3.5 w-3.5 shrink-0 ${
-                        s.severity === 'critical'
-                          ? 'text-rose-400'
-                          : s.severity === 'warn'
-                          ? 'text-amber-400'
-                          : 'text-cyan-400'
-                      }`}
-                    />
-                    <span className="truncate">{s.title}</span>
+          <div className="studio-scroll flex gap-1.5 overflow-x-auto pb-1">
+            {suggestions.slice(0, 4).map((s) => {
+              const sevColor =
+                s.severity === 'critical'
+                  ? '#e5534b'
+                  : s.severity === 'warn'
+                  ? '#f0a020'
+                  : '#2ec4d6';
+              return (
+                <div
+                  key={s.id}
+                  className="hw-module relative flex w-[164px] shrink-0 flex-col justify-between overflow-hidden rounded-md p-2 pl-2.5 transition-ui hover:border-white/[0.16]"
+                >
+                  <span
+                    className="absolute inset-y-0 left-0 w-[2.5px]"
+                    style={{ background: sevColor }}
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <div className="flex items-center gap-1.5 text-[10.5px] font-semibold text-[#f1f3f5]">
+                      <AlertTriangle
+                        className="h-3.5 w-3.5 shrink-0"
+                        style={{ color: sevColor }}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{s.title}</span>
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-[9.5px] leading-snug text-[#9ca4b0]">
+                      {s.reason}
+                    </p>
                   </div>
-                  <p className="mt-1 line-clamp-2 text-[9.5px] leading-snug text-slate-400">
-                    {s.reason}
-                  </p>
+                  {healthNodeId && (
+                    <button
+                      type="button"
+                      onClick={() => onApplyAutoFix(s, healthNodeId)}
+                      className="mt-2 rounded-sm border border-[#3ecf8e]/32 bg-[#3ecf8e]/12 px-2 py-1 text-[10px] font-semibold text-[#5ad9a0] transition-ui hover:bg-[#3ecf8e]/22"
+                    >
+                      + Apply Fix Node
+                    </button>
+                  )}
                 </div>
-                {healthNodeId && (
-                  <button
-                    type="button"
-                    onClick={() => onApplyAutoFix(s, healthNodeId)}
-                    className="mt-2 rounded-lg bg-[#22c55e]/18 px-2 py-1 text-[10px] font-semibold text-emerald-300 ring-1 ring-inset ring-emerald-400/30 transition-ui hover:bg-[#22c55e]/28"
-                  >
-                    + Apply Fix Node
-                  </button>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -231,8 +270,8 @@ export function HealthPanel({
 export function BleedXRayPanel({ xray }: { xray: BleedXRayReport | null }) {
   if (!xray) {
     return (
-      <div className="flex h-full items-center justify-center px-4 text-xs text-slate-400">
-        Run a pipeline with a Bleed X-Ray Verifier node to audit energy conservation and cross-stem bleed.
+      <div className="flex h-full items-center justify-center px-4 text-center text-[11.5px] text-[#848d9a]">
+        Run a pipeline with a Bleed X-Ray Verifier module to audit energy conservation and cross-stem bleed.
       </div>
     );
   }
@@ -240,51 +279,55 @@ export function BleedXRayPanel({ xray }: { xray: BleedXRayReport | null }) {
   const conservedPct = Math.max(0, Math.min(100, 100 - xray.residual_energy_pct));
 
   return (
-    <div className="studio-scroll flex h-full items-center gap-3 overflow-x-auto px-3 py-2.5">
+    <div className="studio-scroll flex h-full items-center gap-2.5 overflow-x-auto px-3 py-2.5">
       {/* Conservation Gauge */}
-      <div className="studio-card flex w-[184px] shrink-0 items-center gap-3 rounded-xl p-3">
+      <div className="hw-module flex w-[188px] shrink-0 items-center gap-3 rounded-md p-3">
         <RadialGauge
           value={conservedPct}
           grade={xray.energy_conserved ? '100%' : `${Math.round(conservedPct)}%`}
-          color={xray.energy_conserved ? '#22c55e' : '#f59e0b'}
-          size={62}
+          color={xray.energy_conserved ? '#3ecf8e' : '#f0a020'}
+          size={60}
           showValue={false}
         />
         <div className="min-w-0">
-          <div className="flex items-center gap-1 text-[9.5px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="flex items-center gap-1 text-[9.5px] font-semibold uppercase tracking-[0.07em] text-[#848d9a]">
             <ShieldCheck
-              className={`h-3 w-3 shrink-0 ${xray.energy_conserved ? 'text-emerald-400' : 'text-amber-400'}`}
+              className={`h-3 w-3 shrink-0 ${
+                xray.energy_conserved ? 'text-[#3ecf8e]' : 'text-[#f0a020]'
+              }`}
+              aria-hidden="true"
             />
             Sum Check
           </div>
-          <div className="mono mt-1 text-[10px] text-slate-200">
+          <div className="mono mt-1 text-[10px] text-[#e6e9ed]">
             Res: {xray.residual_energy_pct.toFixed(4)}%
           </div>
-          <div className="mono mt-0.5 text-[10px] text-violet-300">
+          <div className="mono mt-0.5 text-[10px] text-[#f5b84d]">
             Bleed: {xray.bleed_score}%
           </div>
         </div>
       </div>
 
-      {/* Stem Energy Share */}
-      <div className="studio-card flex w-[230px] shrink-0 flex-col gap-1.5 rounded-xl p-3">
-        <div className="text-[9.5px] font-semibold uppercase tracking-[0.09em] text-slate-400">
+      {/* Stem Energy Share Meters */}
+      <div className="hw-module flex w-[236px] shrink-0 flex-col gap-1.5 rounded-md p-3">
+        <div className="text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#848d9a]">
           Stem Energy Share
         </div>
         {xray.stem_names.map((name) => {
           const pct = xray.energy_share_pct[name] ?? 0;
+          const barColor = STEM_COLORS[name.toLowerCase()] || '#2ec4d6';
           return (
             <div key={name} className="space-y-0.5">
               <div className="flex justify-between text-[10.5px]">
-                <span className="capitalize text-slate-200">{name}</span>
-                <span className="mono text-emerald-300">{pct.toFixed(1)}%</span>
+                <span className="capitalize text-[#d5dae0]">{name}</span>
+                <span className="mono text-[#c5cbd3]">{pct.toFixed(1)}%</span>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+              <div className="hw-lcd h-1.5 w-full overflow-hidden rounded-[2px]">
                 <div
-                  className="h-full rounded-full"
+                  className="h-full"
                   style={{
                     width: `${Math.min(100, pct)}%`,
-                    background: 'linear-gradient(90deg, #7c3aed 0%, #6366f1 55%, #22c55e 100%)',
+                    background: barColor,
                   }}
                 />
               </div>
@@ -293,17 +336,18 @@ export function BleedXRayPanel({ xray }: { xray: BleedXRayReport | null }) {
         })}
       </div>
 
-      {/* Pairwise Spectral Overlap Table */}
-      <div className="studio-card shrink-0 rounded-xl p-3">
-        <div className="mb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.09em] text-slate-400">
+      {/* Pairwise Spectral Overlap Matrix */}
+      <div className="hw-module shrink-0 rounded-md p-3">
+        <div className="mb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.09em] text-[#848d9a]">
           Pairwise Cross-Bleed Correlation
         </div>
         <table className="mono border-separate border-spacing-1 text-[10px]">
+          <caption className="sr-only">Pairwise cross-bleed correlation between stems</caption>
           <thead>
             <tr>
-              <th />
+              <th scope="col" className="sr-only">Stem</th>
               {xray.stem_names.map((n) => (
-                <th key={n} className="px-1.5 font-medium capitalize text-slate-400">
+                <th scope="col" key={n} className="px-1.5 font-medium capitalize text-[#848d9a]">
                   {n.slice(0, 4)}
                 </th>
               ))}
@@ -312,19 +356,21 @@ export function BleedXRayPanel({ xray }: { xray: BleedXRayReport | null }) {
           <tbody>
             {xray.stem_names.map((a) => (
               <tr key={a}>
-                <td className="pr-1.5 capitalize text-slate-400">{a.slice(0, 4)}</td>
+                <th scope="row" className="pr-1.5 text-left font-medium capitalize text-[#848d9a]">
+                  {a.slice(0, 4)}
+                </th>
                 {xray.stem_names.map((b) => {
                   const v = xray.pairwise_similarity[a]?.[b] ?? 0;
                   const self = a === b;
                   return (
                     <td
                       key={b}
-                      className="rounded-md px-2 py-0.5 text-center"
+                      className="rounded-sm px-2 py-0.5 text-center"
                       style={{
                         background: self
-                          ? 'rgba(124,58,237,0.22)'
-                          : `rgba(239,68,68,${Math.min(0.62, v * 0.68)})`,
-                        color: self ? '#ddd6fe' : '#f8fafc',
+                          ? 'rgba(132,169,220,0.18)'
+                          : `rgba(229,83,75,${Math.min(0.62, v * 0.7)})`,
+                        color: self ? '#b8cde8' : '#f1f3f5',
                       }}
                     >
                       {v.toFixed(2)}

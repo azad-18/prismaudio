@@ -3,6 +3,7 @@ import {
   Background,
   BackgroundVariant,
   Controls,
+  MiniMap,
   ReactFlow,
   addEdge,
   useEdgesState,
@@ -14,6 +15,9 @@ import {
 import {
   Download,
   Loader2,
+  PanelBottom,
+  PanelLeft,
+  PanelRight,
   Play,
   RefreshCw,
   Sparkles,
@@ -32,13 +36,14 @@ import {
 import { PrismAudioEngine, type MonitorMode, type StemTrackState } from './audio/engine';
 import { BleedXRayPanel, HealthPanel } from './components/HealthDrawer';
 import { InspectorPanel } from './components/InspectorPanel';
-import { StemMixerPanel, TransportBar } from './components/MixerDeck';
+import { StemMixerPanel, TransportBar, type DockTab } from './components/MixerDeck';
 import { ModelManagerModal } from './components/ModelManagerModal';
 import { NodeLibrary } from './components/NodeLibrary';
 import { PrismNode, type PrismNodeData } from './components/PrismNode';
 import { SpectrogramEditor } from './components/SpectrogramEditor';
 import {
   PORT_COLORS,
+  getCategoryAccent,
   type AudioArtifact,
   type BleedXRayReport,
   type FixSuggestion,
@@ -55,12 +60,58 @@ import {
 
 const nodeTypes = { prism: PrismNode };
 
+const LAYOUT_KEY = 'prismaudio.layout.v1';
+const DEFAULT_LAYOUT = {
+  libWidth: 252,
+  insWidth: 292,
+  dockHeight: 224,
+  libOpen: true,
+  insOpen: true,
+  dockOpen: true,
+};
+
+type LayoutState = typeof DEFAULT_LAYOUT;
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+function loadLayout(): LayoutState {
+  try {
+    const raw = window.localStorage.getItem(LAYOUT_KEY);
+    if (!raw) return DEFAULT_LAYOUT;
+    const parsed = JSON.parse(raw);
+    return {
+      libWidth: clamp(Number(parsed.libWidth) || DEFAULT_LAYOUT.libWidth, 200, 380),
+      insWidth: clamp(Number(parsed.insWidth) || DEFAULT_LAYOUT.insWidth, 240, 420),
+      dockHeight: clamp(Number(parsed.dockHeight) || DEFAULT_LAYOUT.dockHeight, 140, 420),
+      libOpen: typeof parsed.libOpen === 'boolean' ? parsed.libOpen : true,
+      insOpen: typeof parsed.insOpen === 'boolean' ? parsed.insOpen : true,
+      dockOpen: typeof parsed.dockOpen === 'boolean' ? parsed.dockOpen : true,
+    };
+  } catch {
+    return DEFAULT_LAYOUT;
+  }
+}
+
 export default function App() {
   const [processors, setProcessors] = useState<ProcessorSpec[]>([]);
   const [recipes, setRecipes] = useState<GraphSpec[]>([]);
   const [hardware, setHardware] = useState<HardwareInfo | null>(null);
   const [neuralPacks, setNeuralPacks] = useState<NeuralPackInfo[]>([]);
   const [modelsOpen, setModelsOpen] = useState(false);
+
+  // Resizable/collapsible workspace layout
+  const [layout, setLayout] = useState<LayoutState>(loadLayout);
+  const [draggingPane, setDraggingPane] = useState<'lib' | 'ins' | 'dock' | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [layout]);
 
   const [graphId, setGraphId] = useState('vocal-peel-xray');
   const [graphName, setGraphName] = useState('PrismAudio Studio');
@@ -76,8 +127,9 @@ export default function App() {
   const [isRunning, setIsRunning] = useState(false);
   const [runSummary, setRunSummary] = useState<string>('');
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [liveStatus, setLiveStatus] = useState<string>('');
 
-  const [activeTab, setActiveTab] = useState<'spectrogram' | 'health' | 'xray' | 'mixer'>('spectrogram');
+  const [activeTab, setActiveTab] = useState<DockTab>('spectrogram');
   const [spectrogram, setSpectrogram] = useState<SpectrogramData | null>(null);
   const [spectrogramLabel, setSpectrogramLabel] = useState('');
   const [patchTargetNodeId, setPatchTargetNodeId] = useState<string | null>(null);
@@ -108,6 +160,48 @@ export default function App() {
     });
     return () => engineRef.current?.stop();
   }, []);
+
+  // Split-pane drag handler
+  const startResize = useCallback(
+    (pane: 'lib' | 'ins' | 'dock', e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const startLib = layout.libWidth;
+      const startIns = layout.insWidth;
+      const startDock = layout.dockHeight;
+      setDraggingPane(pane);
+
+      const onMove = (mv: PointerEvent) => {
+        if (pane === 'lib') {
+          setLayout((prev) => ({
+            ...prev,
+            libWidth: clamp(startLib + (mv.clientX - startX), 200, 380),
+          }));
+        } else if (pane === 'ins') {
+          setLayout((prev) => ({
+            ...prev,
+            insWidth: clamp(startIns - (mv.clientX - startX), 240, 420),
+          }));
+        } else {
+          setLayout((prev) => ({
+            ...prev,
+            dockHeight: clamp(startDock - (mv.clientY - startY), 140, 420),
+          }));
+        }
+      };
+
+      const onUp = () => {
+        setDraggingPane(null);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    },
+    [layout.libWidth, layout.insWidth, layout.dockHeight]
+  );
 
   const buildGraphSpec = useCallback(
     (
@@ -166,7 +260,7 @@ export default function App() {
         if (outs.report?.kind === 'music_info' && !music) {
           music = outs.report as MusicInfoReport;
         }
-        if (!artA && (n.data.spec.category === 'source') && outs.audio?.kind === 'audio') {
+        if (!artA && n.data.spec.category === 'source' && outs.audio?.kind === 'audio') {
           artA = outs.audio as AudioArtifact;
         }
         if (n.data.spec.category !== 'source') {
@@ -206,70 +300,69 @@ export default function App() {
     );
   }, [results, runningNodeId, setNodes]);
 
-  const executePipeline = useCallback(
-    async (spec: GraphSpec, bypassCache = false) => {
-      setIsRunning(true);
-      setErrorBanner(null);
-      setRunningNodeId(null);
-      try {
-        const res = await runGraphStream(
-          spec,
-          (evt) => {
-            if (evt.event === 'node_start') {
-              setRunningNodeId(evt.node_id);
-            } else if (evt.event === 'node') {
-              setRunningNodeId(null);
-              setResults((prev) => ({ ...prev, [evt.node_id]: evt }));
-            }
-          },
-          bypassCache
-        );
-        setResults(res.results);
-        setRunSummary(
-          `${res.executed_count} ran · ${res.cache_hits} cached · ${Math.round(res.total_elapsed_ms)} ms`
-        );
-        if (res.status === 'error') {
-          setErrorBanner(res.error || 'Pipeline encountered an error.');
-        } else {
-          // Populate mixer stems from first stems bundle produced
-          let foundStems: StemTrackState[] = [];
-          for (const nodeRes of Object.values(res.results)) {
-            const bundle = nodeRes.outputs?.stems;
-            if (bundle?.kind === 'stems' && bundle.items) {
-              foundStems = Object.entries(bundle.items).map(([k, v]: [string, any]) => ({
-                id: `${nodeRes.node_id}_${k}`,
-                label: k,
-                artifactId: v.artifact_id,
-                gain: 1.0,
-                pan: 0.0,
-                muted: false,
-                solo: false,
-                lufs: v.lufs,
-              }));
-              break;
-            }
+  const executePipeline = useCallback(async (spec: GraphSpec, bypassCache = false) => {
+    setIsRunning(true);
+    setErrorBanner(null);
+    setRunningNodeId(null);
+    try {
+      const res = await runGraphStream(
+        spec,
+        (evt) => {
+          if (evt.event === 'node_start') {
+            setRunningNodeId(evt.node_id);
+          } else if (evt.event === 'node') {
+            setRunningNodeId(null);
+            setResults((prev) => ({ ...prev, [evt.node_id]: evt }));
           }
-          setStemStates(foundStems);
-
-          // Auto-load spectrogram for first interesting output
-          const firstAudio =
-            res.results['patch']?.outputs?.audio ||
-            res.results['peel']?.outputs?.vocals ||
-            Object.values(res.results).find((r) => r.outputs?.audio)?.outputs?.audio;
-          if (firstAudio?.artifact_id) {
-            setSpectrogramLabel(`${firstAudio.label || 'Audio'}`);
-            void fetchSpectrogram(firstAudio.artifact_id).then(setSpectrogram).catch(() => {});
+        },
+        bypassCache
+      );
+      setResults(res.results);
+      const summary = `${res.executed_count} ran · ${res.cache_hits} cached · ${Math.round(
+        res.total_elapsed_ms
+      )} ms`;
+      setRunSummary(summary);
+      setLiveStatus(`Pipeline completed: ${summary}`);
+      if (res.status === 'error') {
+        setErrorBanner(res.error || 'Pipeline encountered an error.');
+      } else {
+        // Populate mixer stems from first stems bundle produced
+        let foundStems: StemTrackState[] = [];
+        for (const nodeRes of Object.values(res.results)) {
+          const bundle = nodeRes.outputs?.stems;
+          if (bundle?.kind === 'stems' && bundle.items) {
+            foundStems = Object.entries(bundle.items).map(([k, v]: [string, any]) => ({
+              id: `${nodeRes.node_id}_${k}`,
+              label: k,
+              artifactId: v.artifact_id,
+              gain: 1.0,
+              pan: 0.0,
+              muted: false,
+              solo: false,
+              lufs: v.lufs,
+            }));
+            break;
           }
         }
-      } catch (err) {
-        setErrorBanner(err instanceof Error ? err.message : 'Execution failed');
-      } finally {
-        setIsRunning(false);
-        setRunningNodeId(null);
+        setStemStates(foundStems);
+
+        // Auto-load spectrogram for first interesting output
+        const firstAudio =
+          res.results['patch']?.outputs?.audio ||
+          res.results['peel']?.outputs?.vocals ||
+          Object.values(res.results).find((r) => r.outputs?.audio)?.outputs?.audio;
+        if (firstAudio?.artifact_id) {
+          setSpectrogramLabel(`${firstAudio.label || 'Audio'}`);
+          void fetchSpectrogram(firstAudio.artifact_id).then(setSpectrogram).catch(() => {});
+        }
       }
-    },
-    []
-  );
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Execution failed');
+    } finally {
+      setIsRunning(false);
+      setRunningNodeId(null);
+    }
+  }, []);
 
   const loadRecipe = useCallback(
     (recipe: GraphSpec, pMapOverride?: Map<string, ProcessorSpec>, autoRun = true) => {
@@ -298,7 +391,7 @@ export default function App() {
           sourceHandle: ge.source_port,
           target: ge.target,
           targetHandle: ge.target_port,
-          animated: true,
+          animated: false,
           style: { stroke: PORT_COLORS[pType] },
         };
       });
@@ -314,6 +407,7 @@ export default function App() {
       setErrorBanner(null);
       setSelectedNodeId(null);
       setPatchTargetNodeId(rfNodes.find((n) => n.data.spec.type_id === 'spectral_patch')?.id || null);
+      setLiveStatus(`Loaded recipe ${recipe.name}`);
 
       if (autoRun) {
         void executePipeline(recipe);
@@ -361,7 +455,7 @@ export default function App() {
           {
             ...conn,
             id: `e-${conn.source}-${conn.target}-${Date.now()}`,
-            animated: true,
+            animated: false,
             style: { stroke: PORT_COLORS[pType] },
           },
           eds
@@ -386,9 +480,12 @@ export default function App() {
       setNodes((prev) => [...prev, newNode]);
       setNodeParams((prev) => ({ ...prev, [id]: defaults }));
       setSelectedNodeId(id);
+      setLayout((prev) => ({ ...prev, insOpen: true }));
+      setLiveStatus(`Added ${spec.label}`);
       if (spec.type_id === 'spectral_patch') {
         setPatchTargetNodeId(id);
         setActiveTab('spectrogram');
+        setLayout((prev) => ({ ...prev, insOpen: true, dockOpen: true }));
       }
     },
     [nodes.length, setNodes]
@@ -407,6 +504,7 @@ export default function App() {
       setEdges((prev) => prev.filter((e) => e.source !== nodeId && e.target !== nodeId));
       if (selectedNodeId === nodeId) setSelectedNodeId(null);
       if (patchTargetNodeId === nodeId) setPatchTargetNodeId(null);
+      setLiveStatus('Removed module');
     },
     [setNodes, setEdges, selectedNodeId, patchTargetNodeId]
   );
@@ -415,13 +513,14 @@ export default function App() {
     (suggestion: FixSuggestion, hNodeId: string) => {
       const fixSpec = specMap.get(suggestion.recommended_node_type);
       if (!fixSpec) return;
-      // Insert right after the node feeding the health check!
       const incoming = edges.find((e) => e.target === hNodeId);
       const upstreamId = incoming?.source || nodes[0]?.id;
       const upstreamNode = nodes.find((n) => n.id === upstreamId);
       if (!upstreamId || !upstreamNode) return;
 
-      const fixId = `autofix_${suggestion.recommended_node_type}_${Math.random().toString(36).slice(2, 5)}`;
+      const fixId = `autofix_${suggestion.recommended_node_type}_${Math.random()
+        .toString(36)
+        .slice(2, 5)}`;
       const newNode: Node<PrismNodeData> = {
         id: fixId,
         type: 'prism',
@@ -439,7 +538,7 @@ export default function App() {
           sourceHandle: incoming?.sourceHandle || 'audio',
           target: fixId,
           targetHandle: 'audio',
-          animated: true,
+          animated: false,
           style: { stroke: PORT_COLORS.audio },
         },
         {
@@ -448,7 +547,7 @@ export default function App() {
           sourceHandle: 'audio',
           target: hNodeId,
           targetHandle: 'audio',
-          animated: true,
+          animated: false,
           style: { stroke: PORT_COLORS.audio },
         },
       ];
@@ -489,6 +588,7 @@ export default function App() {
       } else {
         handleAddNode(srcSpec);
       }
+      setLiveStatus(`Uploaded ${uploaded.filename}`);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Upload failed');
     }
@@ -502,6 +602,7 @@ export default function App() {
     a.download = `${spec.id || 'pipeline'}.prismaudio.json`;
     a.click();
     URL.revokeObjectURL(a.href);
+    setLiveStatus(`Exported ${spec.id || 'pipeline'}.prismaudio.json`);
   };
 
   const handleExportZip = async () => {
@@ -515,6 +616,7 @@ export default function App() {
       a.download = `${graphId}_stems.zip`;
       a.click();
       URL.revokeObjectURL(a.href);
+      setLiveStatus(`Exported ${graphId}_stems.zip`);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Export failed');
     }
@@ -535,7 +637,7 @@ export default function App() {
     void executePipeline(buildGraphSpec(nodes, edges, nextParams));
   };
 
-  // Global studio shortcuts: Cmd/Ctrl+Enter runs pipeline, Space toggles A/B playback
+  // Global studio shortcuts: Cmd/Ctrl+Enter runs pipeline, Space toggles A/B, 1-4 switches dock tab
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -560,71 +662,165 @@ export default function App() {
             0
           );
         }
+      } else if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+        const tabMap: Record<string, DockTab> = {
+          '1': 'spectrogram',
+          '2': 'health',
+          '3': 'xray',
+          '4': 'mixer',
+        };
+        if (tabMap[e.key]) {
+          setActiveTab(tabMap[e.key]);
+          setLayout((prev) => ({ ...prev, dockOpen: true }));
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isRunning, playing, artifactA, artifactB, monitorMode, abMix, lufsMatch, buildGraphSpec, executePipeline]);
+  }, [
+    isRunning,
+    playing,
+    artifactA,
+    artifactB,
+    monitorMode,
+    abMix,
+    lufsMatch,
+    buildGraphSpec,
+    executePipeline,
+  ]);
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#070a11] text-slate-50">
-      {/* Frosted OLED Studio Command Bar */}
-      <header className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0b1120]/95 px-4 backdrop-blur-md">
-        <div className="flex min-w-0 items-center gap-3">
-          {/* PrismAudio Brand Mark */}
-          <div className="flex shrink-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-violet-400/30 bg-gradient-to-br from-violet-600/25 via-indigo-500/20 to-emerald-500/15 shadow-[0_0_16px_rgba(124,58,237,0.28)]">
-              <svg viewBox="0 0 28 28" className="h-5 w-5" aria-hidden="true">
-                <defs>
-                  <linearGradient id="prismGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#a78bfa" />
-                    <stop offset="52%" stopColor="#22d3ee" />
-                    <stop offset="100%" stopColor="#22c55e" />
-                  </linearGradient>
-                </defs>
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0d0e10] text-[#f1f3f5]">
+      <div className="sr-only" aria-live="polite">
+        {liveStatus}
+      </div>
+
+      {/* Pro-Studio Hardware Command Bar */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#121417] px-3">
+        {/* Brand + Recipe Quick Switcher */}
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.12] bg-[#1c1f24]">
+              <svg viewBox="0 0 28 28" className="h-4.5 w-4.5" aria-hidden="true">
                 <polygon
                   points="14,3 25,24 3,24"
                   fill="none"
-                  stroke="url(#prismGrad)"
-                  strokeWidth="2.4"
+                  stroke="#e6e9ed"
+                  strokeWidth="2.2"
                   strokeLinejoin="round"
                 />
-                <line x1="1" y1="15" x2="11" y2="13" stroke="#f8fafc" strokeWidth="1.6" />
-                <line x1="17" y1="12" x2="27" y2="9" stroke="#a78bfa" strokeWidth="1.6" />
-                <line x1="18" y1="15" x2="27" y2="15" stroke="#22d3ee" strokeWidth="1.6" />
-                <line x1="18" y1="18" x2="27" y2="21" stroke="#22c55e" strokeWidth="1.6" />
+                <line x1="1" y1="15" x2="10.5" y2="13.5" stroke="#f1f3f5" strokeWidth="1.5" />
+                <line x1="17.5" y1="12" x2="27" y2="9" stroke="#f0a020" strokeWidth="1.6" />
+                <line x1="18.5" y1="15.5" x2="27" y2="15.5" stroke="#2ec4d6" strokeWidth="1.6" />
+                <line x1="19" y1="19" x2="27" y2="21.5" stroke="#3ecf8e" strokeWidth="1.6" />
               </svg>
             </div>
             <div className="leading-none">
               <div className="flex items-center gap-1.5">
-                <span className="text-[13.5px] font-bold tracking-tight text-white">PrismAudio</span>
+                <span className="text-[13px] font-semibold tracking-tight text-[#f1f3f5]">
+                  PrismAudio
+                </span>
                 <span
+                  aria-label={isRunning ? 'Running' : errorBanner ? 'Error' : 'Ready'}
                   className={`h-1.5 w-1.5 rounded-full ${
                     isRunning
-                      ? 'animate-pulse bg-violet-400 shadow-[0_0_8px_#a78bfa]'
+                      ? 'animate-pulse bg-[#f0a020]'
                       : errorBanner
-                      ? 'bg-rose-400'
-                      : 'bg-[#22c55e] shadow-[0_0_8px_rgba(34,197,94,0.7)]'
+                      ? 'bg-[#e5534b]'
+                      : 'bg-[#3ecf8e]'
                   }`}
                 />
               </div>
-              <div className="mt-0.5 text-[9.5px] font-medium uppercase tracking-[0.12em] text-violet-300/80">
-                Open Audio DAG Studio
+              <div className="mono mt-0.5 text-[8.5px] uppercase tracking-[0.12em] text-[#848d9a]">
+                Audio DAG Studio
               </div>
             </div>
           </div>
 
-          <div className="h-5 w-px bg-white/[0.1]" />
-          <div className="truncate text-xs font-medium text-slate-200">{graphName}</div>
+          <div className="hidden h-5 w-px bg-white/[0.08] sm:block" aria-hidden="true" />
+
+          {recipes.length > 0 ? (
+            <select
+              aria-label="Active recipe"
+              value={graphId}
+              onChange={(e) => {
+                const rec = recipes.find((r) => r.id === e.target.value);
+                if (rec) loadRecipe(rec);
+              }}
+              className="hw-select hw-lcd hidden max-w-[240px] truncate rounded-sm px-2 py-1 text-[11px] font-medium text-[#e6e9ed] transition-ui focus:border-[#f0a020]/70 sm:block"
+            >
+              {recipes.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="hidden truncate text-[11.5px] font-medium text-[#aab2bd] sm:inline">
+              {graphName}
+            </span>
+          )}
+
           {runSummary && (
-            <span className="mono hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-medium text-emerald-300 md:inline-flex">
-              <Zap className="h-2.5 w-2.5 shrink-0 text-amber-300" />
+            <span className="mono hw-lcd hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-sm px-2 py-0.5 text-[9.5px] font-medium text-[#5ad9a0] lg:inline-flex">
+              <Zap className="h-2.5 w-2.5 shrink-0 text-[#f0a020]" aria-hidden="true" />
               {runSummary}
             </span>
           )}
         </div>
 
+        {/* Action Controls */}
         <div className="flex shrink-0 items-center gap-1.5">
+          {/* Panel Layout Toggles */}
+          <div
+            role="group"
+            aria-label="Toggle workspace panels"
+            className="hidden items-center rounded-sm border border-white/[0.08] bg-[#0e1013] p-0.5 md:flex"
+          >
+            <button
+              type="button"
+              aria-pressed={layout.libOpen}
+              aria-label="Toggle library panel"
+              title="Toggle Library"
+              onClick={() => setLayout((prev) => ({ ...prev, libOpen: !prev.libOpen }))}
+              className={`flex h-6 w-6 items-center justify-center rounded-[3px] transition-ui ${
+                layout.libOpen
+                  ? 'bg-[#252930] text-[#f1f3f5]'
+                  : 'text-[#848d9a] hover:text-[#e6e9ed]'
+              }`}
+            >
+              <PanelLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-pressed={layout.dockOpen}
+              aria-label="Toggle bottom dock"
+              title="Toggle Bottom Dock"
+              onClick={() => setLayout((prev) => ({ ...prev, dockOpen: !prev.dockOpen }))}
+              className={`flex h-6 w-6 items-center justify-center rounded-[3px] transition-ui ${
+                layout.dockOpen
+                  ? 'bg-[#252930] text-[#f1f3f5]'
+                  : 'text-[#848d9a] hover:text-[#e6e9ed]'
+              }`}
+            >
+              <PanelBottom className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-pressed={layout.insOpen}
+              aria-label="Toggle inspector panel"
+              title="Toggle Inspector"
+              onClick={() => setLayout((prev) => ({ ...prev, insOpen: !prev.insOpen }))}
+              className={`flex h-6 w-6 items-center justify-center rounded-[3px] transition-ui ${
+                layout.insOpen
+                  ? 'bg-[#252930] text-[#f1f3f5]'
+                  : 'text-[#848d9a] hover:text-[#e6e9ed]'
+              }`}
+            >
+              <PanelRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+
           <input
             ref={fileInputRef}
             type="file"
@@ -639,28 +835,28 @@ export default function App() {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#151e31] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-ui hover:border-white/[0.2] hover:bg-[#1c273e]"
+            className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-sm border border-white/[0.1] bg-[#1c1f24] px-2.5 py-1.5 text-[11px] font-medium text-[#e6e9ed] transition-ui hover:border-white/[0.2] hover:bg-[#252930]"
           >
-            <Upload className="h-3.5 w-3.5" />
-            Upload
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">Upload</span>
           </button>
 
           <button
             type="button"
             onClick={handleExportRecipe}
-            className="hidden whitespace-nowrap items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#151e31] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-ui hover:border-white/[0.2] hover:bg-[#1c273e] sm:inline-flex"
+            className="hidden whitespace-nowrap items-center gap-1.5 rounded-sm border border-white/[0.1] bg-[#1c1f24] px-2.5 py-1.5 text-[11px] font-medium text-[#e6e9ed] transition-ui hover:border-white/[0.2] hover:bg-[#252930] sm:inline-flex"
           >
-            <Download className="h-3.5 w-3.5" />
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
             Recipe
           </button>
 
           <button
             type="button"
             onClick={() => setModelsOpen(true)}
-            className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-lg border border-violet-400/35 bg-[#7c3aed]/20 px-2.5 py-1.5 text-xs font-semibold text-violet-200 transition-ui hover:bg-[#7c3aed]/32"
+            className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-sm border border-white/[0.1] bg-[#1c1f24] px-2.5 py-1.5 text-[11px] font-medium text-[#e6e9ed] transition-ui hover:border-[#f0a020]/45 hover:text-[#f5b84d]"
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            Models
+            <Sparkles className="h-3.5 w-3.5 text-[#f0a020]" aria-hidden="true" />
+            <span className="hidden sm:inline">Models</span>
           </button>
 
           <button
@@ -669,45 +865,88 @@ export default function App() {
             onClick={() => void executePipeline(buildGraphSpec(), true)}
             title="Force full re-run bypassing SHA-256 cache"
             aria-label="Force full re-run"
-            className="rounded-lg border border-white/[0.1] bg-[#151e31] p-1.5 text-slate-300 transition-ui hover:border-white/[0.2] hover:text-white disabled:opacity-50"
+            className="flex h-7 w-7 items-center justify-center rounded-sm border border-white/[0.1] bg-[#1c1f24] text-[#aab2bd] transition-ui hover:border-white/[0.2] hover:text-[#f1f3f5] disabled:opacity-50"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${isRunning ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${isRunning ? 'animate-spin' : ''}`} aria-hidden="true" />
           </button>
 
           <button
             type="button"
             disabled={isRunning}
             onClick={() => void executePipeline(buildGraphSpec(), false)}
-            className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-lg bg-[#22c55e] px-3.5 py-1.5 text-xs font-bold text-[#052e16] shadow-[0_0_20px_rgba(34,197,94,0.32)] transition-ui hover:bg-emerald-400 disabled:opacity-60"
+            title="Run Pipeline (⌘/Ctrl + Enter)"
+            className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-sm bg-[#f0a020] px-3 py-1.5 text-[11px] font-semibold text-[#11100b] transition-ui hover:bg-[#f5b13f] disabled:opacity-60"
           >
-            {isRunning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5 fill-current" />}
-            Run Pipeline
+            {isRunning ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+            )}
+            <span>Run</span>
+            <kbd className="mono hidden rounded-sm bg-black/15 px-1 text-[9px] font-semibold sm:inline">
+              ⌘↵
+            </kbd>
           </button>
         </div>
       </header>
 
       {errorBanner && (
-        <div role="alert" className="flex items-center justify-between border-b border-rose-500/40 bg-rose-950/70 px-4 py-1.5 text-xs text-rose-200">
-          <span>{errorBanner}</span>
-          <button type="button" onClick={() => setErrorBanner(null)} className="text-rose-300 hover:text-white">
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 border-b border-[#e5534b]/40 bg-[#2a1616] px-3.5 py-1.5 text-[11.5px] text-[#f7948e]"
+        >
+          <span className="truncate">{errorBanner}</span>
+          <button
+            type="button"
+            onClick={() => setErrorBanner(null)}
+            className="shrink-0 rounded-sm px-2 py-0.5 text-[10.5px] font-medium text-[#f1f3f5] hover:bg-white/[0.08]"
+          >
             Dismiss
           </button>
         </div>
       )}
 
-      {/* Main Studio Grid */}
+      {/* Main Studio Workspace */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <NodeLibrary
-          processors={processors}
-          recipes={recipes}
-          activeRecipeId={graphId}
-          onAddNode={handleAddNode}
-          onLoadRecipe={(r) => loadRecipe(r)}
-        />
+        {layout.libOpen && (
+          <>
+            <NodeLibrary
+              width={layout.libWidth}
+              processors={processors}
+              recipes={recipes}
+              activeRecipeId={graphId}
+              onAddNode={handleAddNode}
+              onLoadRecipe={(r) => loadRecipe(r)}
+              onCollapse={() => setLayout((prev) => ({ ...prev, libOpen: false }))}
+            />
+            <div
+              role="separator"
+              tabIndex={0}
+              aria-orientation="vertical"
+              aria-label="Resize library panel"
+              aria-valuenow={layout.libWidth}
+              aria-valuemin={200}
+              aria-valuemax={380}
+              data-dragging={draggingPane === 'lib'}
+              onPointerDown={(e) => startResize('lib', e)}
+              onDoubleClick={() =>
+                setLayout((prev) => ({ ...prev, libWidth: DEFAULT_LAYOUT.libWidth }))
+              }
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft') {
+                  setLayout((prev) => ({ ...prev, libWidth: clamp(prev.libWidth - 16, 200, 380) }));
+                } else if (e.key === 'ArrowRight') {
+                  setLayout((prev) => ({ ...prev, libWidth: clamp(prev.libWidth + 16, 200, 380) }));
+                }
+              }}
+              className="split-handle split-handle-col"
+            />
+          </>
+        )}
 
-        {/* Center: DAG Canvas + Dock */}
-        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <div className="relative min-h-[260px] flex-1">
+        {/* Center: DAG Canvas + Resizable Transport/Dock */}
+        <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#0d0e10]">
+          <div className="relative min-h-[200px] flex-1">
             <ReactFlow
               nodes={nodes}
               edges={edges}
@@ -717,14 +956,102 @@ export default function App() {
               onConnect={onConnect}
               onNodeClick={(_, node) => setSelectedNodeId(node.id)}
               onPaneClick={() => setSelectedNodeId(null)}
+              onNodesDelete={(deleted) => {
+                const ids = new Set(deleted.map((d) => d.id));
+                if (selectedNodeId && ids.has(selectedNodeId)) setSelectedNodeId(null);
+                if (patchTargetNodeId && ids.has(patchTargetNodeId)) setPatchTargetNodeId(null);
+              }}
+              deleteKeyCode={['Backspace', 'Delete']}
               fitView
               fitViewOptions={{ padding: 0.16 }}
               colorMode="dark"
             >
-              <Background variant={BackgroundVariant.Dots} gap={24} size={1.1} color="rgba(148,163,184,0.16)" />
-              <Controls />
+              <Background
+                variant={BackgroundVariant.Dots}
+                gap={22}
+                size={1.0}
+                color="rgba(255,255,255,0.1)"
+              />
+              <Controls showInteractive={false} />
+              <MiniMap
+                pannable
+                zoomable
+                nodeColor={(n) => {
+                  const data = n.data as PrismNodeData | undefined;
+                  return data?.spec
+                    ? getCategoryAccent(data.spec.category, data.spec.available)
+                    : '#5f6672';
+                }}
+                maskColor="rgba(13, 14, 16, 0.78)"
+                style={{ width: 132, height: 84 }}
+              />
             </ReactFlow>
+
+            {/* Compact Canvas Signal Legend */}
+            <div className="hw-lcd mono pointer-events-none absolute left-2.5 top-2.5 hidden items-center gap-2.5 rounded-sm px-2 py-1 text-[9px] text-[#aab2bd] sm:flex">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-[1px]" style={{ background: PORT_COLORS.audio }} />
+                Audio
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-[1px]" style={{ background: PORT_COLORS.stems }} />
+                Stems
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-[1px]" style={{ background: PORT_COLORS.analysis }} />
+                Data
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-[1px]" style={{ background: PORT_COLORS.mask }} />
+                Mask
+              </span>
+              <span className="border-l border-white/[0.1] pl-2 text-[#848d9a]">
+                {nodes.length}N · {edges.length}E
+              </span>
+            </div>
+
+            {nodes.length === 0 && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
+                <div className="hw-module max-w-xs rounded-md p-4 text-center">
+                  <div className="text-[12.5px] font-semibold text-[#f1f3f5]">Empty Patchbay</div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-[#848d9a]">
+                    Add processor modules or load a built-in recipe from the left library to begin routing audio.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
+
+          {layout.dockOpen && (
+            <div
+              role="separator"
+              tabIndex={0}
+              aria-orientation="horizontal"
+              aria-label="Resize bottom dock"
+              aria-valuenow={layout.dockHeight}
+              aria-valuemin={140}
+              aria-valuemax={420}
+              data-dragging={draggingPane === 'dock'}
+              onPointerDown={(e) => startResize('dock', e)}
+              onDoubleClick={() =>
+                setLayout((prev) => ({ ...prev, dockHeight: DEFAULT_LAYOUT.dockHeight }))
+              }
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowUp') {
+                  setLayout((prev) => ({
+                    ...prev,
+                    dockHeight: clamp(prev.dockHeight + 16, 140, 420),
+                  }));
+                } else if (e.key === 'ArrowDown') {
+                  setLayout((prev) => ({
+                    ...prev,
+                    dockHeight: clamp(prev.dockHeight - 16, 140, 420),
+                  }));
+                }
+              }}
+              className="split-handle split-handle-row"
+            />
+          )}
 
           {/* Persistent LUFS-Matched A/B/Null Transport & Tab Bar */}
           <TransportBar
@@ -738,7 +1065,12 @@ export default function App() {
             abMix={abMix}
             lufsMatch={lufsMatch}
             activeTab={activeTab}
-            onSetTab={setActiveTab}
+            dockOpen={layout.dockOpen}
+            onSetTab={(t) => {
+              setActiveTab(t);
+              if (!layout.dockOpen) setLayout((prev) => ({ ...prev, dockOpen: true }));
+            }}
+            onToggleDock={() => setLayout((prev) => ({ ...prev, dockOpen: !prev.dockOpen }))}
             onPlayStems={() => void engineRef.current?.playStems(stemStates, 0)}
             onPlayAB={(m) => {
               if (!artifactA || !artifactB) return;
@@ -760,112 +1092,166 @@ export default function App() {
             }}
             onChangeAbMix={(v) => {
               setAbMix(v);
-              engineRef.current?.updateAB(monitorMode, v, lufsMatch, artifactA?.lufs, artifactB?.lufs);
+              engineRef.current?.updateAB(
+                monitorMode,
+                v,
+                lufsMatch,
+                artifactA?.lufs,
+                artifactB?.lufs
+              );
             }}
             onToggleLufsMatch={() => {
               const next = !lufsMatch;
               setLufsMatch(next);
-              engineRef.current?.updateAB(monitorMode, abMix, next, artifactA?.lufs, artifactB?.lufs);
+              engineRef.current?.updateAB(
+                monitorMode,
+                abMix,
+                next,
+                artifactA?.lufs,
+                artifactB?.lufs
+              );
             }}
             onUpdateStem={() => {}}
             onExportZip={() => void handleExportZip()}
           />
 
           {/* Bottom Dock Body */}
-          <section className="h-[225px] shrink-0 bg-[#0b1120]">
-            {activeTab === 'spectrogram' && (
-              <SpectrogramEditor
-                spectrogram={spectrogram}
-                spectrogramLabel={spectrogramLabel}
-                bleedXRay={bleedXRay}
-                patches={activePatches}
-                canEditPatches={Boolean(patchTargetNodeId)}
-                onAddPatch={handleAddPatch}
-                onClearPatches={() => {
-                  if (!patchTargetNodeId) return;
-                  const nextParams = {
-                    ...nodeParams,
-                    [patchTargetNodeId]: { ...(nodeParams[patchTargetNodeId] || {}), patches: [] },
-                  };
-                  setNodeParams(nextParams);
-                  void executePipeline(buildGraphSpec(nodes, edges, nextParams));
-                }}
-              />
-            )}
-            {activeTab === 'health' && (
-              <HealthPanel
-                beforeHealth={beforeHealth}
-                afterHealth={afterHealth}
-                musicInfo={musicInfo}
-                healthNodeId={healthNodeId}
-                onApplyAutoFix={handleApplyAutoFix}
-              />
-            )}
-            {activeTab === 'xray' && <BleedXRayPanel xray={bleedXRay} />}
-            {activeTab === 'mixer' && (
-              <StemMixerPanel
-                stems={stemStates}
-                playing={playing}
-                onPlayStems={() => void engineRef.current?.playStems(stemStates, 0)}
-                onStop={() => engineRef.current?.stop()}
-                onUpdateStem={(id, patch) => {
-                  setStemStates((prev) => {
-                    const next = prev.map((s) => (s.id === id ? { ...s, ...patch } : s));
-                    engineRef.current?.updateStemMix(next);
-                    return next;
-                  });
-                }}
-                onExportZip={() => void handleExportZip()}
-              />
-            )}
-          </section>
+          {layout.dockOpen && (
+            <section
+              role="tabpanel"
+              aria-labelledby={`dock-tab-${activeTab}`}
+              style={{ height: layout.dockHeight }}
+              className="shrink-0 bg-[#14161a]"
+            >
+              {activeTab === 'spectrogram' && (
+                <SpectrogramEditor
+                  spectrogram={spectrogram}
+                  spectrogramLabel={spectrogramLabel}
+                  bleedXRay={bleedXRay}
+                  patches={activePatches}
+                  canEditPatches={Boolean(patchTargetNodeId)}
+                  onAddPatch={handleAddPatch}
+                  onClearPatches={() => {
+                    if (!patchTargetNodeId) return;
+                    const nextParams = {
+                      ...nodeParams,
+                      [patchTargetNodeId]: {
+                        ...(nodeParams[patchTargetNodeId] || {}),
+                        patches: [],
+                      },
+                    };
+                    setNodeParams(nextParams);
+                    void executePipeline(buildGraphSpec(nodes, edges, nextParams));
+                  }}
+                />
+              )}
+              {activeTab === 'health' && (
+                <HealthPanel
+                  beforeHealth={beforeHealth}
+                  afterHealth={afterHealth}
+                  musicInfo={musicInfo}
+                  healthNodeId={healthNodeId}
+                  onApplyAutoFix={handleApplyAutoFix}
+                />
+              )}
+              {activeTab === 'xray' && <BleedXRayPanel xray={bleedXRay} />}
+              {activeTab === 'mixer' && (
+                <StemMixerPanel
+                  stems={stemStates}
+                  playing={playing}
+                  onPlayStems={() => void engineRef.current?.playStems(stemStates, 0)}
+                  onStop={() => engineRef.current?.stop()}
+                  onUpdateStem={(id, patch) => {
+                    setStemStates((prev) => {
+                      const next = prev.map((s) => (s.id === id ? { ...s, ...patch } : s));
+                      engineRef.current?.updateStemMix(next);
+                      return next;
+                    });
+                  }}
+                  onExportZip={() => void handleExportZip()}
+                />
+              )}
+            </section>
+          )}
         </main>
 
-        <InspectorPanel
-          nodeId={selectedNodeId}
-          nodeLabel={selectedNode?.data.label || ''}
-          params={selectedNodeId ? nodeParams[selectedNodeId] || {} : {}}
-          spec={selectedNode?.data.spec || null}
-          result={selectedNodeId ? results[selectedNodeId] : undefined}
-          onChangeParam={handleChangeParam}
-          onDeleteNode={handleDeleteNode}
-          onInspectAudio={(art, label, nid) => {
-            setSpectrogramLabel(label);
-            if (nodes.find((n) => n.id === nid)?.data.spec.type_id === 'spectral_patch') {
-              setPatchTargetNodeId(nid);
-            }
-            setActiveTab('spectrogram');
-            void fetchSpectrogram(art.artifact_id).then(setSpectrogram).catch(() => {});
-          }}
-          onPlayArtifact={(art) => {
-            void engineRef.current?.playStems(
-              [
-                {
-                  id: art.artifact_id,
-                  label: art.label,
-                  artifactId: art.artifact_id,
-                  gain: 1,
-                  pan: 0,
-                  muted: false,
-                  solo: false,
-                  lufs: art.lufs,
-                },
-              ],
-              0
-            );
-          }}
-          onApplyAutoFix={handleApplyAutoFix}
-          onOpenPatchEditor={(nid) => {
-            setPatchTargetNodeId(nid);
-            setActiveTab('spectrogram');
-            const incoming = edges.find((e) => e.target === nid);
-            const srcAudio = incoming ? results[incoming.source]?.outputs?.[incoming.sourceHandle || 'audio'] : null;
-            if (srcAudio?.artifact_id) {
-              setSpectrogramLabel(`Patch Input (${srcAudio.label})`);
-              void fetchSpectrogram(srcAudio.artifact_id).then(setSpectrogram).catch(() => {});
-            }
-          }}
-        />
+        {layout.insOpen && (
+          <>
+            <div
+              role="separator"
+              tabIndex={0}
+              aria-orientation="vertical"
+              aria-label="Resize inspector panel"
+              aria-valuenow={layout.insWidth}
+              aria-valuemin={240}
+              aria-valuemax={420}
+              data-dragging={draggingPane === 'ins'}
+              onPointerDown={(e) => startResize('ins', e)}
+              onDoubleClick={() =>
+                setLayout((prev) => ({ ...prev, insWidth: DEFAULT_LAYOUT.insWidth }))
+              }
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft') {
+                  setLayout((prev) => ({ ...prev, insWidth: clamp(prev.insWidth + 16, 240, 420) }));
+                } else if (e.key === 'ArrowRight') {
+                  setLayout((prev) => ({ ...prev, insWidth: clamp(prev.insWidth - 16, 240, 420) }));
+                }
+              }}
+              className="split-handle split-handle-col"
+            />
+            <InspectorPanel
+              width={layout.insWidth}
+              nodeId={selectedNodeId}
+              nodeLabel={selectedNode?.data.label || ''}
+              params={selectedNodeId ? nodeParams[selectedNodeId] || {} : {}}
+              spec={selectedNode?.data.spec || null}
+              result={selectedNodeId ? results[selectedNodeId] : undefined}
+              onChangeParam={handleChangeParam}
+              onDeleteNode={handleDeleteNode}
+              onCollapse={() => setLayout((prev) => ({ ...prev, insOpen: false }))}
+              onInspectAudio={(art, label, nid) => {
+                setSpectrogramLabel(label);
+                if (nodes.find((n) => n.id === nid)?.data.spec.type_id === 'spectral_patch') {
+                  setPatchTargetNodeId(nid);
+                }
+                setActiveTab('spectrogram');
+                setLayout((prev) => ({ ...prev, dockOpen: true }));
+                void fetchSpectrogram(art.artifact_id).then(setSpectrogram).catch(() => {});
+              }}
+              onPlayArtifact={(art) => {
+                void engineRef.current?.playStems(
+                  [
+                    {
+                      id: art.artifact_id,
+                      label: art.label,
+                      artifactId: art.artifact_id,
+                      gain: 1,
+                      pan: 0,
+                      muted: false,
+                      solo: false,
+                      lufs: art.lufs,
+                    },
+                  ],
+                  0
+                );
+              }}
+              onApplyAutoFix={handleApplyAutoFix}
+              onOpenPatchEditor={(nid) => {
+                setPatchTargetNodeId(nid);
+                setActiveTab('spectrogram');
+                setLayout((prev) => ({ ...prev, dockOpen: true }));
+                const incoming = edges.find((e) => e.target === nid);
+                const srcAudio = incoming
+                  ? results[incoming.source]?.outputs?.[incoming.sourceHandle || 'audio']
+                  : null;
+                if (srcAudio?.artifact_id) {
+                  setSpectrogramLabel(`Patch Input (${srcAudio.label})`);
+                  void fetchSpectrogram(srcAudio.artifact_id).then(setSpectrogram).catch(() => {});
+                }
+              }}
+            />
+          </>
+        )}
       </div>
 
       <ModelManagerModal

@@ -220,8 +220,38 @@ export interface NeuralPackInfo {
 }
 
 export const PORT_COLORS: Record<PortType, string> = {
-  audio: '#22d3ee',
-  stems: '#a78bfa',
-  analysis: '#34d399',
-  mask: '#fbbf24',
+  audio: '#2ec4d6',
+  stems: '#84a9dc',
+  analysis: '#3ecf8e',
+  mask: '#f0a020',
 };
+
+export const CATEGORY_ACCENTS: Record<CategoryType, string> = {
+  source: '#3ecf8e',
+  separate: '#84a9dc',
+  enhance: '#2ec4d6',
+  surgical: '#f0a020',
+  master: '#e2e6eb',
+  transform: '#6cb2a8',
+  analyze: '#94a3b8',
+};
+
+export const STEM_COLORS: Record<string, string> = {
+  vocals: '#2ec4d6',
+  drums: '#f0a020',
+  bass: '#84a9dc',
+  other: '#3ecf8e',
+  instrumental: '#a3adb8',
+  harmonic: '#84a9dc',
+  percussive: '#f0a020',
+  texture: '#2ec4d6',
+  mid: '#2ec4d6',
+  side: '#84a9dc',
+  low: '#e5534b',
+  high: '#f0a020',
+};
+
+export function getCategoryAccent(category: CategoryType, available = true): string {
+  if (!available) return '#5f6672';
+  return CATEGORY_ACCENTS[category] || '#84a9dc';
+}

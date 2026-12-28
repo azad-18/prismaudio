@@ -3,6 +3,7 @@ import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { AlertCircle, CheckCircle2, Cpu, Loader2, Sparkles, Zap } from 'lucide-react';
 import {
   PORT_COLORS,
+  getCategoryAccent,
   type NodeExecutionResult,
   type ProcessorSpec,
 } from '../types/graph';
@@ -20,11 +21,11 @@ function summarizeNodeResult(res?: NodeExecutionResult): string | null {
   const outs = res.outputs || {};
   if (outs.report?.kind === 'health') {
     const r = outs.report;
-    return `Grade ${r.grade} (${r.health_score}) · ${r.integrated_lufs} LUFS`;
+    return `GRADE ${r.grade} (${r.health_score}) · ${r.integrated_lufs} LUFS`;
   }
   if (outs.report?.kind === 'bleed_xray') {
     const r = outs.report;
-    return `Res ${r.residual_energy_pct}% · Bleed ${r.bleed_score}%`;
+    return `RES ${r.residual_energy_pct}% · BLEED ${r.bleed_score}%`;
   }
   if (outs.report?.kind === 'music_info') {
     const r = outs.report;
@@ -42,82 +43,99 @@ export const PrismNode = memo(({ data, selected }: NodeProps) => {
   const { spec, result, running, label } = nd;
   const maxPorts = Math.max(spec.inputs.length, spec.outputs.length, 1);
   const summary = summarizeNodeResult(result);
-  const accent = spec.available ? spec.color : '#64748b';
+  const accent = getCategoryAccent(spec.category, spec.available);
 
   return (
     <div
-      className="relative min-w-[224px] max-w-[254px] rounded-2xl transition-ui"
+      className="relative min-w-[232px] max-w-[264px] rounded-lg transition-ui"
       style={{
-        background: selected
-          ? 'linear-gradient(180deg, #1d2740 0%, #131b2e 100%)'
-          : 'linear-gradient(180deg, rgba(25,33,52,0.96) 0%, rgba(15,23,42,0.98) 100%)',
-        border: `1px solid ${selected ? accent : 'rgba(255,255,255,0.09)'}`,
+        background: selected ? '#21252c' : '#1a1d22',
+        border: `1px solid ${selected ? '#f0a020' : 'rgba(255,255,255,0.1)'}`,
         boxShadow: selected
-          ? `0 0 0 1px ${accent}55, 0 0 24px ${accent}22, 0 16px 36px rgba(0,0,0,0.62)`
-          : 'inset 0 1px 0 rgba(255,255,255,0.06), 0 10px 26px rgba(0,0,0,0.48)',
+          ? '0 0 0 1px rgba(240,160,32,0.4), 0 12px 28px rgba(0,0,0,0.62)'
+          : 'inset 0 1px 0 rgba(255,255,255,0.05), 0 6px 18px rgba(0,0,0,0.45)',
       }}
     >
-      {/* Top Category Strip */}
+      {/* Left-edge hardware rail */}
       <div
-        className="h-[3px] w-full rounded-t-2xl opacity-90"
-        style={{ background: `linear-gradient(90deg, ${accent}, ${accent}66)` }}
+        className="pointer-events-none absolute inset-y-0 left-0 w-[3px] rounded-l-lg"
+        style={{ background: accent }}
       />
 
-      {/* Header */}
-      <div className="flex items-start justify-between gap-2 px-3 pt-2.5 pb-1.5">
+      {/* Module Header Plate */}
+      <div className="flex items-start justify-between gap-2 rounded-t-lg border-b border-white/[0.06] bg-[#20242a] pl-3.5 pr-2.5 py-2">
         <div className="min-w-0">
-          <div className="truncate text-[12px] font-semibold tracking-tight text-white leading-tight">
+          <div className="truncate text-[12px] font-semibold tracking-tight text-[#f1f3f5] leading-snug">
             {label || spec.label}
           </div>
-          <div className="mt-1 flex items-center gap-1.5 text-[9.5px] text-slate-400">
+          <div className="mt-1 flex items-center gap-1.5 text-[9px] text-[#848d9a]">
             <span
-              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-[1px] font-semibold uppercase tracking-wide"
-              style={{
-                background:
-                  spec.engine_kind === 'neural'
-                    ? 'rgba(124,58,237,0.22)'
-                    : 'rgba(34,211,238,0.12)',
-                color: spec.engine_kind === 'neural' ? '#ddd6fe' : '#67e8f9',
-              }}
+              className="mono inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-sm border px-1 py-[1px] font-semibold uppercase tracking-wider"
+              style={
+                spec.engine_kind === 'neural'
+                  ? {
+                      borderColor: 'rgba(240,160,32,0.32)',
+                      background: 'rgba(240,160,32,0.1)',
+                      color: '#f5b84d',
+                    }
+                  : {
+                      borderColor: 'rgba(46,196,214,0.28)',
+                      background: 'rgba(46,196,214,0.09)',
+                      color: '#5ad1df',
+                    }
+              }
             >
               {spec.engine_kind === 'neural' ? (
-                <Sparkles className="h-2.5 w-2.5 shrink-0" />
+                <Sparkles className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
               ) : (
-                <Cpu className="h-2.5 w-2.5 shrink-0" />
+                <Cpu className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
               )}
-              {spec.engine_kind}
+              {spec.engine_kind === 'neural' ? 'AI' : 'DSP'}
             </span>
-            <span className="truncate text-slate-500">{spec.license}</span>
+            <span className="mono uppercase tracking-wider text-[#737c89]">{spec.category}</span>
+            <span aria-hidden="true" className="text-[#4a515c]">·</span>
+            <span className="truncate text-[#848d9a]">{spec.license}</span>
           </div>
         </div>
 
-        {/* Status Pill */}
+        {/* Status LED Badge */}
         {running ? (
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-violet-400" />
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-[#f0a020]/35 bg-[#f0a020]/12 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#f5b84d]">
+            <Loader2 className="h-2.5 w-2.5 animate-spin" aria-hidden="true" />
+            Run
+          </span>
         ) : result?.status === 'cached' ? (
           <span
             title={`Cache hit (${result.cache_key})`}
-            className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-amber-400/25 bg-amber-500/12 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-300"
+            className="mono inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-sm border border-[#f0a020]/25 bg-[#f0a020]/10 px-1.5 py-0.5 text-[9px] font-medium text-[#f0b44c]"
           >
-            <Zap className="h-2.5 w-2.5 shrink-0" />
-            Cached
+            <Zap className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+            HIT
           </span>
         ) : result?.status === 'executed' ? (
           <span
             title={`Executed in ${result.elapsed_ms} ms`}
-            className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-emerald-400/25 bg-emerald-500/12 px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-300"
+            className="mono inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-sm border border-[#3ecf8e]/28 bg-[#3ecf8e]/10 px-1.5 py-0.5 text-[9px] font-medium text-[#5ad9a0]"
           >
-            <CheckCircle2 className="h-2.5 w-2.5 shrink-0" />
+            <CheckCircle2 className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
             {Math.round(result.elapsed_ms)}ms
           </span>
         ) : result?.status === 'error' ? (
-          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-        ) : null}
+          <span className="mono inline-flex shrink-0 items-center gap-0.5 rounded-sm border border-[#e5534b]/40 bg-[#e5534b]/15 px-1.5 py-0.5 text-[9px] font-semibold text-[#f07a73]">
+            <AlertCircle className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+            ERR
+          </span>
+        ) : (
+          <span
+            className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-white/15"
+            aria-hidden="true"
+          />
+        )}
       </div>
 
-      {/* Ports area */}
+      {/* Signal Jack I/O Matrix */}
       <div
-        className="relative px-3 py-2"
+        className="relative pl-3.5 pr-3 py-2"
         style={{ minHeight: `${Math.max(30, maxPorts * 22)}px` }}
       >
         <div className="flex justify-between gap-4">
@@ -129,15 +147,16 @@ export const PrismNode = memo(({ data, selected }: NodeProps) => {
                   id={port.name}
                   position={Position.Left}
                   style={{
-                    left: -17,
-                    width: 11,
-                    height: 11,
+                    left: -19,
+                    width: 10,
+                    height: 10,
+                    borderRadius: 3,
                     background: PORT_COLORS[port.type],
-                    border: '2px solid #0b1020',
-                    boxShadow: `0 0 8px ${PORT_COLORS[port.type]}66`,
+                    border: '2px solid #0d0e10',
+                    boxShadow: `0 0 0 1px rgba(255,255,255,0.2)`,
                   }}
                 />
-                <span className="text-[10.5px] font-medium text-slate-300">{port.label}</span>
+                <span className="text-[10.5px] font-medium text-[#c5cbd3]">{port.label}</span>
               </div>
             ))}
           </div>
@@ -145,18 +164,19 @@ export const PrismNode = memo(({ data, selected }: NodeProps) => {
           <div className="flex flex-col items-end gap-1.5">
             {spec.outputs.map((port) => (
               <div key={port.name} className="relative flex h-4 items-center justify-end">
-                <span className="text-[10.5px] font-medium text-slate-300">{port.label}</span>
+                <span className="text-[10.5px] font-medium text-[#c5cbd3]">{port.label}</span>
                 <Handle
                   type="source"
                   id={port.name}
                   position={Position.Right}
                   style={{
                     right: -17,
-                    width: 11,
-                    height: 11,
+                    width: 10,
+                    height: 10,
+                    borderRadius: 3,
                     background: PORT_COLORS[port.type],
-                    border: '2px solid #0b1020',
-                    boxShadow: `0 0 8px ${PORT_COLORS[port.type]}66`,
+                    border: '2px solid #0d0e10',
+                    boxShadow: `0 0 0 1px rgba(255,255,255,0.2)`,
                   }}
                 />
               </div>
@@ -165,17 +185,17 @@ export const PrismNode = memo(({ data, selected }: NodeProps) => {
         </div>
       </div>
 
-      {/* Telemetry Footer */}
+      {/* Recessed LCD Telemetry Footer */}
       {(summary || result?.error || !spec.available) && (
-        <div className="rounded-b-2xl border-t border-white/[0.06] bg-black/25 px-3 py-1.5">
+        <div className="rounded-b-lg border-t border-white/[0.06] bg-[#111316] pl-3.5 pr-2.5 py-1.5">
           {result?.error ? (
-            <div className="truncate text-[10px] font-medium text-rose-300" title={result.error}>
+            <div className="truncate mono text-[9.5px] font-medium text-[#f07a73]" title={result.error}>
               {result.error}
             </div>
           ) : !spec.available ? (
-            <div className="text-[10px] text-violet-300/80">Optional pack · open Models</div>
+            <div className="mono text-[9.5px] text-[#f0b44c]/85">OPTIONAL PACK · OPEN MODELS</div>
           ) : (
-            <div className="mono truncate text-[10px] font-medium text-emerald-300/95">
+            <div className="mono truncate text-[9.5px] font-medium text-[#5ad9a0]">
               {summary}
             </div>
           )}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Eraser, Layers, MousePointer2, Sparkles } from 'lucide-react';
+import { Eraser, Layers, MousePointer2 } from 'lucide-react';
 import type { BleedXRayReport, PatchRegion, SpectrogramData } from '../types/graph';
 
 interface SpectrogramEditorProps {
@@ -13,22 +13,22 @@ interface SpectrogramEditorProps {
 }
 
 function colorMag(norm: number): [number, number, number] {
-  // OLED PrismAudio perceptual ramp: deep midnight -> studio violet -> electric cyan -> waveform gold
+  // Hardware-calibrated perceptual ramp: obsidian -> slate blue -> cyan -> warm amber -> crisp peak
   const t = Math.max(0, Math.min(1, norm));
   if (t < 0.28) {
     const k = t / 0.28;
-    return [Math.round(7 + k * 54), Math.round(10 + k * 20), Math.round(20 + k * 102)];
+    return [Math.round(13 + k * 14), Math.round(14 + k * 34), Math.round(16 + k * 60)];
   }
   if (t < 0.58) {
     const k = (t - 0.28) / 0.3;
-    return [Math.round(61 - k * 18), Math.round(30 + k * 150), Math.round(122 + k * 108)];
+    return [Math.round(27 + k * 19), Math.round(48 + k * 140), Math.round(76 + k * 130)];
   }
   if (t < 0.84) {
     const k = (t - 0.58) / 0.26;
-    return [Math.round(43 + k * 165), Math.round(180 + k * 50), Math.round(230 - k * 130)];
+    return [Math.round(46 + k * 194), Math.round(188 - k * 28), Math.round(206 - k * 174)];
   }
   const k = (t - 0.84) / 0.16;
-  return [Math.round(208 + k * 47), Math.round(230 + k * 20), Math.round(100 + k * 130)];
+  return [Math.round(240 + k * 15), Math.round(160 + k * 85), Math.round(32 + k * 190)];
 }
 
 export function SpectrogramEditor({
@@ -45,6 +45,7 @@ export function SpectrogramEditor({
   const [brushMode, setBrushMode] = useState<'attenuate' | 'isolate' | 'inpaint'>('attenuate');
   const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
   const [dragCur, setDragCur] = useState<{ x: number; y: number } | null>(null);
+  const [hoverInfo, setHoverInfo] = useState<{ t: number; f: number } | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -54,7 +55,7 @@ export function SpectrogramEditor({
 
     const w = canvas.width;
     const h = canvas.height;
-    ctx.fillStyle = '#070a11';
+    ctx.fillStyle = '#0d0e10';
     ctx.fillRect(0, 0, w, h);
 
     if (spectrogram && spectrogram.matrix.length > 0) {
@@ -84,6 +85,24 @@ export function SpectrogramEditor({
       ctx.drawImage(off, 0, 0, w, h);
     }
 
+    // Subtle horizontal log-frequency reference grid
+    if (spectrogram) {
+      const logMin = Math.log(spectrogram.f_min);
+      const logMax = Math.log(spectrogram.f_max);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1;
+      for (const freq of [100, 400, 1000, 4000, 10000]) {
+        if (freq <= spectrogram.f_min || freq >= spectrogram.f_max) continue;
+        const y = h - ((Math.log(freq) - logMin) / (logMax - logMin)) * h;
+        ctx.beginPath();
+        ctx.moveTo(0, Math.round(y) + 0.5);
+        ctx.lineTo(w, Math.round(y) + 0.5);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     if (showBleed && bleedXRay && bleedXRay.matrix.length > 0) {
       const fBins = bleedXRay.freq_bins;
       const tBins = bleedXRay.time_bins;
@@ -93,10 +112,10 @@ export function SpectrogramEditor({
         for (let t = 0; t < tBins; t++) {
           const v = bleedXRay.matrix[f][t];
           const idx = (rowY * tBins + t) * 4;
-          img.data[idx] = 244;
-          img.data[idx + 1] = Math.round(63 + (1 - v) * 80);
-          img.data[idx + 2] = Math.round(118 + v * 90);
-          img.data[idx + 3] = Math.round(Math.min(210, v * 235));
+          img.data[idx] = 229;
+          img.data[idx + 1] = Math.round(83 - v * 20);
+          img.data[idx + 2] = Math.round(75 + v * 45);
+          img.data[idx + 3] = Math.round(Math.min(205, v * 225));
         }
       }
       const off = document.createElement('canvas');
@@ -114,21 +133,23 @@ export function SpectrogramEditor({
       for (const p of patches) {
         const x0 = (p.t0 / dur) * w;
         const x1 = (p.t1 / dur) * w;
-        const y0 = h - ((Math.log(Math.max(p.f1, spectrogram.f_min)) - logMin) / (logMax - logMin)) * h;
-        const y1 = h - ((Math.log(Math.max(p.f0, spectrogram.f_min)) - logMin) / (logMax - logMin)) * h;
+        const y0 =
+          h - ((Math.log(Math.max(p.f1, spectrogram.f_min)) - logMin) / (logMax - logMin)) * h;
+        const y1 =
+          h - ((Math.log(Math.max(p.f0, spectrogram.f_min)) - logMin) / (logMax - logMin)) * h;
         ctx.fillStyle =
           p.mode === 'isolate'
-            ? 'rgba(34, 211, 238, 0.22)'
+            ? 'rgba(46, 196, 214, 0.22)'
             : p.mode === 'inpaint'
-            ? 'rgba(34, 197, 94, 0.24)'
-            : 'rgba(245, 158, 11, 0.24)';
+            ? 'rgba(62, 207, 142, 0.22)'
+            : 'rgba(240, 160, 32, 0.22)';
         ctx.strokeStyle =
-          p.mode === 'isolate' ? '#22d3ee' : p.mode === 'inpaint' ? '#22c55e' : '#f59e0b';
-        ctx.lineWidth = 1.6;
+          p.mode === 'isolate' ? '#2ec4d6' : p.mode === 'inpaint' ? '#3ecf8e' : '#f0a020';
+        ctx.lineWidth = 1.5;
         ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
         ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = '600 10px ui-monospace, monospace';
+        ctx.fillStyle = '#f1f3f5';
+        ctx.font = '600 10px "JetBrains Mono", monospace';
         ctx.fillText(p.mode.toUpperCase(), x0 + 5, Math.max(13, y0 + 13));
       }
     }
@@ -138,21 +159,23 @@ export function SpectrogramEditor({
       const y = Math.min(dragStart.y, dragCur.y);
       const bw = Math.abs(dragCur.x - dragStart.x);
       const bh = Math.abs(dragCur.y - dragStart.y);
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
-      ctx.strokeStyle = '#fbbf24';
+      const stroke =
+        brushMode === 'isolate' ? '#2ec4d6' : brushMode === 'inpaint' ? '#3ecf8e' : '#f0a020';
+      ctx.fillStyle = `${stroke}33`;
+      ctx.strokeStyle = stroke;
       ctx.setLineDash([4, 3]);
       ctx.lineWidth = 1.5;
       ctx.fillRect(x, y, bw, bh);
       ctx.strokeRect(x, y, bw, bh);
       ctx.setLineDash([]);
     }
-  }, [spectrogram, bleedXRay, showBleed, patches, dragStart, dragCur]);
+  }, [spectrogram, bleedXRay, showBleed, patches, dragStart, dragCur, brushMode]);
 
   const toCanvasCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     return {
-      x: ((e.clientX - rect.left) / rect.width) * e.currentTarget.width,
-      y: ((e.clientY - rect.top) / rect.height) * e.currentTarget.height,
+      x: Math.max(0, Math.min(e.currentTarget.width, ((e.clientX - rect.left) / rect.width) * e.currentTarget.width)),
+      y: Math.max(0, Math.min(e.currentTarget.height, ((e.clientY - rect.top) / rect.height) * e.currentTarget.height)),
     };
   };
 
@@ -190,17 +213,25 @@ export function SpectrogramEditor({
     setDragCur(null);
   };
 
+  const formatFreq = (hz: number) => (hz >= 1000 ? `${(hz / 1000).toFixed(2)} kHz` : `${Math.round(hz)} Hz`);
+
   return (
-    <div className="flex h-full flex-col gap-2 px-3 py-2">
+    <div className="flex h-full flex-col gap-1.5 px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-violet-400 shadow-[0_0_8px_rgba(167,139,250,0.8)]" />
-          <span className="text-[11px] font-semibold text-white">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="h-2 w-2 shrink-0 rounded-sm bg-[#2ec4d6]" aria-hidden="true" />
+          <span className="truncate text-[11px] font-semibold text-[#f1f3f5]">
             {spectrogramLabel || 'Spectrogram'}
           </span>
           {spectrogram && (
-            <span className="mono rounded-md bg-white/[0.05] px-1.5 py-0.5 text-[10px] text-slate-400">
-              {spectrogram.duration_sec.toFixed(1)}s · {Math.round(spectrogram.f_min)}–{(spectrogram.f_max / 1000).toFixed(1)}kHz
+            <span className="mono hw-lcd hidden rounded-sm px-1.5 py-0.5 text-[9.5px] text-[#aab2bd] sm:inline">
+              {spectrogram.duration_sec.toFixed(1)}s · {Math.round(spectrogram.f_min)}Hz–
+              {(spectrogram.f_max / 1000).toFixed(1)}kHz
+            </span>
+          )}
+          {hoverInfo && (
+            <span className="mono hw-lcd rounded-sm border-[#f0a020]/30 px-1.5 py-0.5 text-[9.5px] text-[#f5b84d]">
+              {hoverInfo.t.toFixed(2)}s · {formatFreq(hoverInfo.f)}
             </span>
           )}
         </div>
@@ -209,44 +240,56 @@ export function SpectrogramEditor({
           {bleedXRay && (
             <button
               type="button"
+              aria-pressed={showBleed}
               onClick={() => setShowBleed((b) => !b)}
-              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[10.5px] font-semibold transition-ui ${
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-sm border px-2 py-0.5 text-[10px] font-semibold transition-ui ${
                 showBleed
-                  ? 'border-rose-400/50 bg-rose-500/20 text-rose-200 shadow-[0_0_12px_rgba(244,63,94,0.22)]'
-                  : 'border-white/[0.09] bg-[#151e31] text-slate-300 hover:text-white'
+                  ? 'border-[#e5534b]/50 bg-[#e5534b]/18 text-[#f7948e]'
+                  : 'border-white/[0.09] bg-[#1c1f24] text-[#aab2bd] hover:text-[#f1f3f5]'
               }`}
             >
-              <Layers className="h-3 w-3" />
-              Bleed X-Ray Overlay
+              <Layers className="h-3 w-3" aria-hidden="true" />
+              Bleed X-Ray
             </button>
           )}
 
           {canEditPatches && (
             <>
-              <div className="flex items-center rounded-lg border border-white/[0.08] bg-[#070a11] p-0.5 text-[10px] font-semibold">
-                {(['attenuate', 'isolate', 'inpaint'] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setBrushMode(m)}
-                    className={`rounded-md px-2 py-0.5 capitalize transition-ui ${
-                      brushMode === m
-                        ? 'bg-amber-500/28 text-amber-200 ring-1 ring-inset ring-amber-400/40'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {m}
-                  </button>
-                ))}
+              <div
+                role="group"
+                aria-label="Patch brush mode"
+                className="flex items-center rounded-sm border border-white/[0.08] bg-[#0e1013] p-0.5 text-[9.5px] font-semibold"
+              >
+                {(['attenuate', 'isolate', 'inpaint'] as const).map((m) => {
+                  const activeStyle =
+                    m === 'isolate'
+                      ? 'bg-[#2ec4d6]/20 text-[#66d6e4] ring-1 ring-inset ring-[#2ec4d6]/40'
+                      : m === 'inpaint'
+                      ? 'bg-[#3ecf8e]/20 text-[#5ad9a0] ring-1 ring-inset ring-[#3ecf8e]/40'
+                      : 'bg-[#f0a020]/20 text-[#f5b84d] ring-1 ring-inset ring-[#f0a020]/40';
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      aria-pressed={brushMode === m}
+                      onClick={() => setBrushMode(m)}
+                      className={`rounded-[3px] px-2 py-0.5 capitalize transition-ui ${
+                        brushMode === m ? activeStyle : 'text-[#848d9a] hover:text-[#e6e9ed]'
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  );
+                })}
               </div>
               {patches.length > 0 && onClearPatches && (
                 <button
                   type="button"
                   onClick={onClearPatches}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.09] px-2 py-1 text-[10.5px] text-slate-400 transition-ui hover:border-rose-400/40 hover:text-rose-300"
+                  className="inline-flex items-center gap-1 rounded-sm border border-white/[0.09] bg-[#1c1f24] px-2 py-0.5 text-[10px] text-[#aab2bd] transition-ui hover:border-[#e5534b]/45 hover:text-[#f07a73]"
                 >
-                  <Eraser className="h-3 w-3" />
-                  Clear
+                  <Eraser className="h-3 w-3" aria-hidden="true" />
+                  Clear ({patches.length})
                 </button>
               )}
             </>
@@ -254,7 +297,7 @@ export function SpectrogramEditor({
         </div>
       </div>
 
-      <div className="relative min-h-[110px] flex-1 overflow-hidden rounded-xl border border-white/[0.09] bg-[#070a11] shadow-inner">
+      <div className="hw-lcd relative min-h-[100px] flex-1 overflow-hidden rounded-md">
         <canvas
           ref={canvasRef}
           width={960}
@@ -266,30 +309,56 @@ export function SpectrogramEditor({
             setDragCur(c);
           }}
           onPointerMove={(e) => {
-            if (!dragStart) return;
-            setDragCur(toCanvasCoords(e));
+            const c = toCanvasCoords(e);
+            if (spectrogram) {
+              const logMin = Math.log(spectrogram.f_min);
+              const logMax = Math.log(spectrogram.f_max);
+              const f = Math.exp(
+                logMin + ((e.currentTarget.height - c.y) / e.currentTarget.height) * (logMax - logMin)
+              );
+              const t = (c.x / e.currentTarget.width) * spectrogram.duration_sec;
+              setHoverInfo({ t, f });
+            }
+            if (dragStart) {
+              setDragCur(c);
+            }
           }}
           onPointerUp={handlePointerUp}
-          onPointerLeave={handlePointerUp}
+          onPointerLeave={() => {
+            setHoverInfo(null);
+            handlePointerUp();
+          }}
           className={`block h-full w-full ${canEditPatches ? 'cursor-crosshair' : 'cursor-default'}`}
         />
         {!spectrogram && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-500">
-            Run the pipeline or click “Spec” on any audio node to view its log-frequency spectrogram.
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-4 text-center text-[11.5px] text-[#848d9a]">
+            Run the pipeline or click “Spec” on any audio module to inspect its log-frequency spectrogram.
           </div>
         )}
         {canEditPatches && spectrogram && (
-          <div className="pointer-events-none absolute bottom-1.5 right-2 inline-flex items-center gap-1 rounded-md border border-amber-400/25 bg-black/75 px-2 py-0.5 text-[10px] text-amber-200 backdrop-blur-sm">
-            <MousePointer2 className="h-2.5 w-2.5" />
-            Drag to paint <Sparkles className="h-2.5 w-2.5" /> {brushMode} patch
+          <div className="pointer-events-none absolute bottom-1.5 right-2 inline-flex items-center gap-1 rounded-sm border border-[#f0a020]/30 bg-[#0d0e10]/85 px-2 py-0.5 text-[9.5px] text-[#f5b84d]">
+            <MousePointer2 className="h-2.5 w-2.5" aria-hidden="true" />
+            Drag to paint <span className="mono uppercase">{brushMode}</span> mask
           </div>
         )}
-        <div className="mono pointer-events-none absolute left-1.5 top-1.5 flex h-[calc(100%-12px)] flex-col justify-between rounded bg-black/45 px-1 py-0.5 text-[9px] text-slate-300/85 backdrop-blur-sm">
+        <div className="mono pointer-events-none absolute left-1 top-1 flex h-[calc(100%-8px)] flex-col justify-between rounded-sm bg-[#0d0e10]/70 px-1 py-0.5 text-[8.5px] text-[#c5cbd3]">
           <span>20k</span>
-          <span>2k</span>
+          <span>4k</span>
+          <span>1k</span>
           <span>400</span>
-          <span>40</span>
+          <span>100</span>
         </div>
+        {spectrogram && (
+          <div className="mono pointer-events-none absolute bottom-1 left-10 flex w-[calc(100%-48px)] justify-between text-[8.5px] text-[#e6e9ed]">
+            <span className="rounded-sm bg-[#0d0e10]/75 px-1">0.0s</span>
+            <span className="rounded-sm bg-[#0d0e10]/75 px-1">
+              {(spectrogram.duration_sec / 2).toFixed(1)}s
+            </span>
+            <span className="rounded-sm bg-[#0d0e10]/75 px-1">
+              {spectrogram.duration_sec.toFixed(1)}s
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );
