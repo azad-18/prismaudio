@@ -65,8 +65,52 @@ def test_run_signature_recipe_and_fetch_artifacts() -> None:
     # ZIP export
     zip_r = client.post(
         "/api/artifacts/export-zip",
-        json={"artifact_ids": [vox_id], "labels": {vox_id: "vocals"}},
+        json={"artifact_ids": [vox_id, vox_id], "labels": {vox_id: "vocals"}},
     )
     assert zip_r.status_code == 200
     with zipfile.ZipFile(io.BytesIO(zip_r.content)) as zf:
-        assert "vocals.wav" in zf.namelist()
+        assert zf.namelist() == ["vocals.wav", "vocals_2.wav"]
+
+
+def test_public_hardening_headers_and_limits() -> None:
+    h = client.get("/api/health")
+    assert h.status_code == 200
+    assert h.headers.get("x-content-type-options") == "nosniff"
+    assert h.headers.get("x-frame-options") == "SAMEORIGIN"
+    assert h.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
+    limits = h.json().get("limits")
+    assert limits and limits["max_upload_mb"] >= 1 and limits["max_graph_nodes"] >= 10
+
+    robots = client.get("/robots.txt")
+    assert robots.status_code == 200
+    assert "Disallow: /api/" in robots.text
+
+    # Disallowed upload extension
+    bad_up = client.post("/api/upload", files={"file": ("malware.exe", b"MZ1234", "application/octet-stream")})
+    assert bad_up.status_code == 400
+    assert "Unsupported file type" in bad_up.json()["detail"]
+
+    # Empty upload
+    empty_up = client.post("/api/upload", files={"file": ("empty.wav", b"", "audio/wav")})
+    assert empty_up.status_code == 400
+
+    # Path traversal in artifact endpoint
+    trav = client.get("/api/artifacts/..%2F..%2Fetc%2Fpasswd/audio")
+    assert trav.status_code in (400, 404)
+
+    # Too many nodes in graph validation and run
+    recipes = client.get("/api/recipes").json()
+    sample_node = recipes[0]["nodes"][0]
+    too_big = {
+        "id": "big",
+        "name": "Big",
+        "nodes": [{**sample_node, "id": f"n{i}"} for i in range(45)],
+        "edges": [],
+    }
+    assert client.post("/api/graph/validate", json=too_big).status_code == 400
+    assert client.post("/api/graph/run", json=too_big).status_code == 400
+
+    # Too many artifacts in export-zip
+    too_many_zip = client.post("/api/artifacts/export-zip", json={"artifact_ids": [f"a{i}" for i in range(20)]})
+    assert too_many_zip.status_code == 400
+

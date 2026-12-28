@@ -39,6 +39,27 @@ npm run dev
 pytest -v
 ```
 
+## Public Hosting & Docker
+
+Build and run the self-contained multi-stage container (includes `ffmpeg`, `libsndfile1`, prebuilt studio UI, and non-root runtime user):
+
+```bash
+docker build -t prismaudio .
+docker run -p 8000:8000 -e PRISMAUDIO_PUBLIC_MODE=true prismaudio
+```
+
+Supported environment variables:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PRISMAUDIO_PUBLIC_MODE` | *(off)* | Disables disk-writing `POST /api/recipes` & `DELETE /api/cache` unless `PRISMAUDIO_ADMIN_TOKEN` is supplied, and hides internal tracebacks in error responses. |
+| `PRISMAUDIO_ADMIN_TOKEN` | *(unset)* | Required `x-admin-token` header for `POST /api/recipes` and `DELETE /api/cache`. |
+| `PRISMAUDIO_CORS_ORIGINS` | `*` | Comma-separated allowed CORS origins. Credentials are disabled when `*` is used. |
+| `PRISMAUDIO_MAX_UPLOAD_MB` | `50` | Maximum streamed audio/video upload size in MB (returns HTTP 413 if exceeded). |
+| `PRISMAUDIO_MAX_DURATION_SEC` | `600` | Maximum uploaded audio duration in seconds. |
+| `PRISMAUDIO_MAX_GRAPH_NODES` | `40` | Maximum nodes allowed per DAG execution or validation request. |
+| `PRISMAUDIO_MAX_EXPORT_ARTIFACTS` | `12` | Maximum stems allowed per ZIP export request. |
+
 ## License
 
 Core engine and studio UI are licensed under the **MIT License**. See [Model Manager] inside the UI for licenses of optional third-party neural packs.
