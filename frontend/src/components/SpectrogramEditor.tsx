@@ -92,7 +92,7 @@ export function SpectrogramEditor({
       ctx.save();
       ctx.strokeStyle = 'rgba(255,255,255,0.06)';
       ctx.lineWidth = 1;
-      for (const freq of [100, 400, 1000, 4000, 10000]) {
+      for (const freq of [100, 400, 1000, 4000, 8000, 16000]) {
         if (freq <= spectrogram.f_min || freq >= spectrogram.f_max) continue;
         const y = h - ((Math.log(freq) - logMin) / (logMax - logMin)) * h;
         ctx.beginPath();
@@ -347,13 +347,34 @@ export function SpectrogramEditor({
             Drag to paint <span className="mono uppercase">{brushMode}</span> mask
           </div>
         )}
-        <div className="mono pointer-events-none absolute left-1 top-1 flex h-[calc(100%-8px)] flex-col justify-between rounded-sm bg-[#0d0e10]/70 px-1 py-0.5 text-[8.5px] text-[#c5cbd3]">
-          <span>20k</span>
-          <span>4k</span>
-          <span>1k</span>
-          <span>400</span>
-          <span>100</span>
-        </div>
+        {spectrogram && spectrogram.f_min > 0 && spectrogram.f_max > spectrogram.f_min && (() => {
+          const logMin = Math.log(spectrogram.f_min);
+          const logMax = Math.log(spectrogram.f_max);
+          const logSpan = logMax - logMin;
+          return (
+            <div className="mono pointer-events-none absolute inset-y-0 left-1 w-8 text-[8.5px] leading-none text-[#c5cbd3]">
+              {[16000, 8000, 4000, 1000, 400, 100]
+                .filter((f) => f >= spectrogram.f_min && f <= spectrogram.f_max)
+                .map((f) => {
+                  const topPct = ((logMax - Math.log(f)) / logSpan) * 100;
+                  const translateY = topPct < 5 ? '0%' : topPct > 95 ? '-100%' : '-50%';
+                  const label = f >= 1000 ? `${f / 1000}k` : `${f}`;
+                  return (
+                    <span
+                      key={f}
+                      style={{
+                        top: `${topPct}%`,
+                        transform: `translateY(${translateY})`,
+                      }}
+                      className="absolute left-0 rounded-sm bg-[#0d0e10]/75 px-1 py-0.5"
+                    >
+                      {label}
+                    </span>
+                  );
+                })}
+            </div>
+          );
+        })()}
         {spectrogram && (
           <div className="mono pointer-events-none absolute bottom-1 left-10 flex w-[calc(100%-48px)] justify-between text-[8.5px] text-[#e6e9ed]">
             <span className="rounded-sm bg-[#0d0e10]/75 px-1">0.0s</span>

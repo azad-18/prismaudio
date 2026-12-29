@@ -38,14 +38,20 @@ def _reinjection(mix: np.ndarray, stems: dict[str, np.ndarray], alpha: float) ->
         return stems
     total = np.zeros_like(mix, dtype=np.float32)
     energies: dict[str, np.ndarray] = {}
-    denom = np.full(mix.shape, 1e-10, dtype=np.float32)
+    energy_sum = np.zeros(mix.shape, dtype=np.float32)
     for k, s in stems.items():
         total += s
         e = np.square(s)
         energies[k] = e
-        denom += e
+        energy_sum += e
     residual = (mix - total) * alpha
-    return {k: (s + residual * (energies[k] / denom)).astype(np.float32) for k, s in stems.items()}
+    silent = energy_sum <= 1e-9
+    uniform = np.float32(1.0 / max(1, len(stems)))
+    denom = np.where(silent, 1.0, energy_sum)
+    return {
+        k: (s + residual * np.where(silent, uniform, energies[k] / denom)).astype(np.float32)
+        for k, s in stems.items()
+    }
 
 
 class MidSideSplitterProcessor(BaseProcessor):
@@ -327,7 +333,7 @@ class CascadePeelSeparatorProcessor(BaseProcessor):
         n_fft, hop = 2048, 512
 
         # Stage 1: Peel percussive drums via HPSS
-        zl, zr, freqs = _stft_stereo(audio, sr, n_fft, hop)
+        zl, zr, _freqs = _stft_stereo(audio, sr, n_fft, hop)
         mag = 0.5 * (np.abs(zl) + np.abs(zr))
         power = float(params["drum_sharpness"])
         h_filt = ndimage.median_filter(mag, size=(1, 21))
@@ -363,10 +369,7 @@ class CascadePeelSeparatorProcessor(BaseProcessor):
 
         stems = {"vocals": vocals, "drums": drums, "bass": bass, "other": other}
         alpha = float(params["residual_reinjection"])
-        if params["mode"] == "exact":
-            stems = _reinjection(audio, stems, max(alpha, 1.0))
-        else:
-            stems = _reinjection(audio, stems, alpha)
+        stems = _reinjection(audio, stems, alpha)
 
         residual = audio - (stems["vocals"] + stems["drums"] + stems["bass"] + stems["other"])
 

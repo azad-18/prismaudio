@@ -68,16 +68,51 @@ class TimeFreqPatchMaskProcessor(BaseProcessor):
                     scale = 1.0 - m * (1.0 - gain_lin)
                     z_mod = z_mod * scale
                 elif p.mode == "inpaint":
-                    # Replace inside patch magnitude with smoothed surrounding context magnitude
+                    # Per-bin time interpolation from unmasked surrounding context + deterministic phase replacement
                     mag = np.abs(z_mod)
                     phase = np.angle(z_mod)
                     active = m > 0.1
                     if np.any(active):
-                        # Context mean from ring around the patch
                         ring = ndimage.binary_dilation(active, iterations=5) & (~active)
-                        ctx_mag = float(np.median(mag[ring])) if np.any(ring) else 0.0
-                        blended = mag * (1.0 - m) + ctx_mag * m
-                        z_mod = blended * np.exp(1j * phase)
+                        global_fallback = float(np.median(mag[ring])) if np.any(ring) else 0.0
+                        interp_mag = np.copy(mag)
+                        n_frames = mag.shape[1]
+                        all_t = np.arange(n_frames)
+                        for fi in np.where(np.any(active, axis=1))[0]:
+                            bad_t = active[fi]
+                            good_t = np.where(ring[fi])[0]
+                            if good_t.size >= 2:
+                                interp_mag[fi, bad_t] = np.interp(all_t[bad_t], good_t, mag[fi, good_t])
+                            elif good_t.size == 1:
+                                interp_mag[fi, bad_t] = float(mag[fi, good_t[0]])
+                            else:
+                                unmasked_t = np.where(~bad_t)[0]
+                                if unmasked_t.size > 0:
+                                    interp_mag[fi, bad_t] = float(np.median(mag[fi, unmasked_t]))
+                                else:
+                                    interp_mag[fi, bad_t] = global_fallback
+                        blended_mag = mag * (1.0 - m) + interp_mag * m
+                        rng = np.random.default_rng(42 + ch)
+                        rand_phase = rng.uniform(-np.pi, np.pi, size=z_mod.shape)
+                        phase_init = np.where(active, rand_phase, phase)
+                        z_cur = blended_mag * np.exp(1j * phase_init)
+                        # Short constrained Griffin-Lim refinement for smooth boundary phase coherence
+                        for _ in range(3):
+                            _, x_tmp = signal.istft(
+                                z_cur, fs=sr, nperseg=n_fft, noverlap=n_fft - hop, window="hann"
+                            )
+                            x_tmp = (
+                                x_tmp[: len(audio)]
+                                if len(x_tmp) >= len(audio)
+                                else np.pad(x_tmp, (0, len(audio) - len(x_tmp)))
+                            )
+                            _, _, z_next = signal.stft(
+                                x_tmp, fs=sr, nperseg=n_fft, noverlap=n_fft - hop, window="hann"
+                            )
+                            if z_next.shape != z_cur.shape:
+                                break
+                            z_cur = np.where(active, blended_mag * np.exp(1j * np.angle(z_next)), z_mod)
+                        z_mod = z_cur
 
             _, x = signal.istft(z_mod, fs=sr, nperseg=n_fft, noverlap=n_fft - hop, window="hann")
             outs.append(x[: len(audio)] if len(x) >= len(audio) else np.pad(x, (0, len(audio) - len(x))))

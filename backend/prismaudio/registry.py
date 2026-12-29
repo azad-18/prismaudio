@@ -68,7 +68,7 @@ class BaseProcessor(ABC):
                 if p.max is not None:
                     val = min(float(p.max), val)
             elif p.type == "integer" and val is not None:
-                val = int(round(float(val)))
+                val = round(float(val))
                 if p.min is not None:
                     val = max(int(p.min), val)
                 if p.max is not None:

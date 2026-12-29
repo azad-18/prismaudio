@@ -75,7 +75,7 @@ class StemMixerProcessor(BaseProcessor):
         ga = float(10.0 ** (float(params["gain_a_db"]) / 20.0))
         out = ensure_stereo(a) * ga
 
-        if "b" in inputs and inputs["b"]:
+        if inputs.get("b"):
             b, _ = load_audio(Path(inputs["b"]["file_path"]), target_sr=sr)
             gb = float(10.0 ** (float(params["gain_b_db"]) / 20.0))
             if params["invert_b"]:

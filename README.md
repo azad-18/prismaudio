@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-3ecf8e.svg)](LICENSE)
 [![Lighthouse](https://img.shields.io/badge/Lighthouse-100%20%7C%20100%20%7C%20100%20%7C%20100-f0a020.svg)](#benchmarks--quality)
-[![Python 3.12+](https://img.shields.io/badge/Python-3.12+-2ec4d6.svg)](pyproject.toml)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10+-2ec4d6.svg)](pyproject.toml)
 [![React 19](https://img.shields.io/badge/React-19-84a9dc.svg)](frontend/package.json)
 
 An original, **100% open-source**, node-based audio separation, surgical repair, explainable diagnostics, and mastering studio — built as a free, transparent, CPU-friendly alternative to closed tools like iZotope RX, Moises, LALAL.AI, and RipX.
@@ -32,7 +32,7 @@ An original, **100% open-source**, node-based audio separation, surgical repair,
 - **Fast 3G + 4× CPU LCP:** `997 ms` (zero render-blocking CSS — critical stylesheet inlined into `index.html`, `11.88 kB` gzip)
 - **CLS:** `0.00`
 - **Lighthouse (Desktop & Mobile):** `100` Accessibility · `100` Best Practices · `100` SEO · `100` Agentic Browsing (`0` failed audits)
-- **Automated Tests:** `15 / 15` passing (`pytest -v`) including energy conservation, SNR improvement, hum attenuation, de-clipping, caching, and public-hosting security limits.
+- **Automated Tests:** Passing (`pytest -v`) including energy conservation, SNR improvement, hum attenuation, de-clipping, caching, env-leak protection, audit regressions, and public-hosting security limits.
 
 ## Quick Start
 
@@ -41,6 +41,7 @@ An original, **100% open-source**, node-based audio separation, surgical repair,
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
+cp .env.example .env   # optional; never commit .env
 prismaudio
 ```
 
@@ -51,7 +52,7 @@ pip install -e ".[lyrics]"   # faster-whisper timestamped lyrics
 pip install -e ".[midi]"     # Spotify basic-pitch audio-to-MIDI
 ```
 
-### Frontend
+### Frontend (requires Node.js 20+)
 ```bash
 cd frontend
 npm install

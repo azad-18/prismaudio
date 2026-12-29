@@ -7,12 +7,24 @@ instructions in the UI when heavy PyTorch/ONNX packages are not installed on CPU
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 from ..audio_io import load_audio
+from ..config import build_safe_subprocess_env, get_env_int, sanitize_error
 from ..models import ParamOption, ParamSpec, PortSpec, ProcessorSpec
 from ..registry import BaseProcessor, ProcessContext, package_installed, registry
+
+_DEMUCS_MODELS: frozenset[str] = frozenset({"htdemucs", "htdemucs_ft", "htdemucs_6s"})
+_ROFORMER_MODELS: frozenset[str] = frozenset(
+    {
+        "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+        "model_mel_band_roformer_ep_3005_sdr_11.4360.ckpt",
+        "UVR-MDX-NET-Inst_HQ_3.onnx",
+    }
+)
+_WHISPER_MODELS: frozenset[str] = frozenset({"tiny", "base", "small", "medium"})
 
 
 class DemucsV4Processor(BaseProcessor):
@@ -53,24 +65,51 @@ class DemucsV4Processor(BaseProcessor):
     )
 
     def run(self, inputs: dict[str, Any], params: dict[str, Any], ctx: ProcessContext) -> dict[str, Any]:
-        src = Path(inputs["audio"]["file_path"])
-        out_dir = ctx.cache_dir / f"demucs_{ctx.cache_key}"
+        src = Path(inputs["audio"]["file_path"]).resolve()
+        out_dir = (ctx.cache_dir / f"demucs_{ctx.cache_key}").resolve()
         out_dir.mkdir(parents=True, exist_ok=True)
         model = str(params["model"])
+        if model not in _DEMUCS_MODELS:
+            raise ValueError("Unsupported Demucs model.")
+        shifts = max(1, min(4, int(params["shifts"])))
         cmd = [
-            "python3",
+            sys.executable,
             "-m",
             "demucs",
             "-n",
             model,
             "--shifts",
-            str(int(params["shifts"])),
+            str(shifts),
             "-o",
             str(out_dir),
             str(src),
         ]
-        subprocess.run(cmd, check=True)
-        stem_folder = out_dir / model / src.stem
+        safe_env = build_safe_subprocess_env(
+            extra_allowed=("TORCH_HOME", "HF_HOME", "XDG_CACHE_HOME", "CUDA_VISIBLE_DEVICES")
+        )
+        timeout_sec = get_env_int("PRISMAUDIO_SUBPROCESS_TIMEOUT_SEC", 600, minimum=10, maximum=3600)
+        try:
+            subprocess.run(
+                cmd,
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=timeout_sec,
+                env=safe_env,
+            )
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f"Demucs timed out after {timeout_sec}s.") from None
+        except subprocess.CalledProcessError as exc:
+            generic = "Neural separation subprocess failed."
+            detail = sanitize_error(
+                RuntimeError(exc.stderr.strip() if exc.stderr else f"exit code {exc.returncode}"),
+                generic=generic,
+                include_type=False,
+            )
+            raise RuntimeError(generic if detail == generic else f"Demucs failed: {detail}") from None
+        stem_folder = (out_dir / model / src.stem).resolve()
+        if not stem_folder.is_relative_to(out_dir):
+            raise RuntimeError("Invalid Demucs output directory.")
         items: dict[str, dict[str, Any]] = {}
         primary: dict[str, Any] = {}
         for wav in sorted(stem_folder.glob("*.wav")):
@@ -119,16 +158,21 @@ class RoFormerSeparatorProcessor(BaseProcessor):
     def run(self, inputs: dict[str, Any], params: dict[str, Any], ctx: ProcessContext) -> dict[str, Any]:
         from audio_separator.separator import Separator  # type: ignore
 
-        src = Path(inputs["audio"]["file_path"])
-        out_dir = ctx.cache_dir / f"roformer_{ctx.cache_key}"
+        model_filename = str(params["model_filename"])
+        if model_filename not in _ROFORMER_MODELS:
+            raise ValueError("Unsupported RoFormer model checkpoint.")
+        src = Path(inputs["audio"]["file_path"]).resolve()
+        out_dir = (ctx.cache_dir / f"roformer_{ctx.cache_key}").resolve()
         out_dir.mkdir(parents=True, exist_ok=True)
         sep = Separator(output_dir=str(out_dir))
-        sep.load_model(model_filename=str(params["model_filename"]))
+        sep.load_model(model_filename=model_filename)
         files = sep.separate(str(src))
         items: dict[str, dict[str, Any]] = {}
         voc_art = inst_art = None
         for f in files:
-            p = out_dir / f if not Path(f).is_absolute() else Path(f)
+            p = ((out_dir / f) if not Path(f).is_absolute() else Path(f)).resolve()
+            if not p.is_relative_to(out_dir):
+                raise RuntimeError("Invalid separator output path.")
             arr, sr = load_audio(p)
             key = "vocals" if "vocal" in p.stem.lower() else "instrumental"
             art = ctx.write_audio(arr, sr, label=key)
@@ -163,15 +207,19 @@ class DeepFilterNetProcessor(BaseProcessor):
     )
 
     def run(self, inputs: dict[str, Any], params: dict[str, Any], ctx: ProcessContext) -> dict[str, Any]:
-        from df.enhance import enhance, init_df, load_audio as df_load, save_audio as df_save  # type: ignore
+        from df.enhance import enhance, init_df  # type: ignore
+        from df.enhance import load_audio as df_load
+        from df.enhance import save_audio as df_save
 
         model, df_state, _ = init_df()
         audio, _ = df_load(inputs["audio"]["file_path"], sr=df_state.sr())
         enhanced = enhance(model, df_state, audio)
         tmp = ctx.cache_dir / f"{ctx.cache_key}_df_tmp.wav"
-        df_save(str(tmp), enhanced, df_state.sr())
-        arr, sr = load_audio(tmp)
-        tmp.unlink(missing_ok=True)
+        try:
+            df_save(str(tmp), enhanced, df_state.sr())
+            arr, sr = load_audio(tmp)
+        finally:
+            tmp.unlink(missing_ok=True)
         return {"audio": ctx.write_audio(arr, sr, label="deepfilter")}
 
 
@@ -209,7 +257,10 @@ class FasterWhisperProcessor(BaseProcessor):
     def run(self, inputs: dict[str, Any], params: dict[str, Any], ctx: ProcessContext) -> dict[str, Any]:
         from faster_whisper import WhisperModel  # type: ignore
 
-        model = WhisperModel(str(params["model_size"]), device="auto", compute_type="int8")
+        model_size = str(params["model_size"])
+        if model_size not in _WHISPER_MODELS:
+            raise ValueError("Unsupported Whisper model size.")
+        model = WhisperModel(model_size, device="auto", compute_type="int8")
         segments, info = model.transcribe(inputs["audio"]["file_path"], word_timestamps=True)
         items = [
             {"start": round(s.start, 2), "end": round(s.end, 2), "text": s.text.strip()}
@@ -252,7 +303,7 @@ class BasicPitchMIDIProcessor(BaseProcessor):
             {"start": round(float(n[0]), 3), "end": round(float(n[1]), 3), "pitch": int(n[2]), "amplitude": round(float(n[3]), 3)}
             for n in note_events[:250]
         ]
-        return {"report": {"kind": "midi", "midi_path": str(out_mid), "note_count": len(note_events), "notes": notes}}
+        return {"report": {"kind": "midi", "midi_filename": out_mid.name, "note_count": len(note_events), "notes": notes}}
 
 
 def register() -> None:

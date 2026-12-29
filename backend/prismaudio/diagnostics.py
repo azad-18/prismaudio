@@ -5,34 +5,41 @@ from __future__ import annotations
 import numpy as np
 from scipy import signal
 
-from .audio_io import ensure_stereo, measure_lufs, measure_peak_db, measure_rms_db
+from .audio_io import ensure_stereo, measure_lufs, measure_rms_db, measure_true_peak_db
 from .models import FixSuggestion, HealthReport
 
 
 def _detect_mains_hum(mono: np.ndarray, sr: int) -> tuple[float | None, float | None]:
-    """Check 50 Hz and 60 Hz narrowband peaks relative to adjacent noise floor."""
+    """Check 50 Hz and 60 Hz narrowband peaks and harmonics relative to adjacent noise floor."""
     if len(mono) < sr // 2:
         return None, None
     freqs, psd = signal.welch(mono, fs=sr, nperseg=min(len(mono), 16384))
     psd_db = 10.0 * np.log10(psd + 1e-18)
+
+    def _band_prom(target_f: float) -> tuple[float, float]:
+        if target_f >= sr * 0.45:
+            return 0.0, -120.0
+        idx = int(np.argmin(np.abs(freqs - target_f)))
+        band = (freqs >= target_f - 14.0) & (freqs <= target_f + 14.0) & (np.abs(freqs - target_f) > 3.5)
+        if not np.any(band):
+            return 0.0, -120.0
+        local_floor = float(np.median(psd_db[band]))
+        peak_db = float(np.max(psd_db[max(0, idx - 1) : min(len(psd_db), idx + 2)]))
+        return peak_db - local_floor, peak_db
 
     best_hz: float | None = None
     best_prominence = 0.0
     best_peak_db: float | None = None
 
     for target_hz in (50.0, 60.0):
-        idx = int(np.argmin(np.abs(freqs - target_hz)))
-        band = (freqs >= target_hz - 14.0) & (freqs <= target_hz + 14.0) & (np.abs(freqs - target_hz) > 3.5)
-        if not np.any(band):
-            continue
-        local_floor = float(np.median(psd_db[band]))
-        peak_db = float(np.max(psd_db[max(0, idx - 1) : min(len(psd_db), idx + 2)]))
-        prom = peak_db - local_floor
-        # Also verify 2nd harmonic bump or very prominent fundamental
-        if prom > 11.0 and prom > best_prominence:
-            best_prominence = prom
+        h1_prom, h1_peak_db = _band_prom(target_hz)
+        h2_prom, _ = _band_prom(target_hz * 2.0)
+        h3_prom, _ = _band_prom(target_hz * 3.0)
+        # Require both fundamental and 2nd or 3rd harmonic prominence to avoid flagging pure bass notes
+        if h1_prom > 8.0 and (h2_prom > 4.0 or h3_prom > 4.0) and h1_prom > best_prominence:
+            best_prominence = h1_prom
             best_hz = target_hz
-            best_peak_db = round(peak_db, 1)
+            best_peak_db = round(h1_peak_db, 1)
 
     return best_hz, best_peak_db
 
@@ -66,23 +73,35 @@ def analyze_health(
     duration = float(n_samples / max(sr, 1))
 
     lufs = measure_lufs(stereo, sr)
-    peak_db = measure_peak_db(stereo)
+    peak_db = measure_true_peak_db(stereo)
     rms_db = measure_rms_db(stereo)
     crest_db = max(0.0, peak_db - rms_db)
 
-    # Clipping detection (both hard >= 0.985 and flat-top plateau runs)
+    # Clipping detection: full-scale hits, flat-top plateaus (>=2 identical samples > 0.45),
+    # and scaled hard-clipped peaks pinned sharply at exact +/-max_abs
     abs_audio = np.abs(stereo)
     max_abs = float(np.max(abs_audio)) if abs_audio.size else 0.0
-    near_full = np.sum(abs_audio >= 0.985)
-    # Flat-top runs (3+ identical consecutive samples above 0.45 amplitude)
+    near_full = int(np.sum(abs_audio >= 0.985))
     flat_clips = 0
+    sharp_pinned = 0
+    pinned_both = False
+    if max_abs > 0.45:
+        pinned_both = bool(
+            np.any(np.abs(stereo - max_abs) < 1e-5) and np.any(np.abs(stereo + max_abs) < 1e-5)
+        )
     for ch in (0, 1):
         x = stereo[:, ch]
-        if len(x) >= 3:
-            same = (np.abs(np.diff(x)) < 1e-4) & (np.abs(x[:-1]) > 0.45)
-            run_hits = same[:-1] & same[1:]
-            flat_clips += int(np.sum(run_hits))
-    clipping_samples = int(max(near_full, flat_clips))
+        if len(x) >= 2:
+            same = (np.abs(np.diff(x)) < 1e-6) & (np.abs(x[:-1]) > 0.45)
+            flat_clips += int(np.sum(same))
+        if max_abs > 0.45 and pinned_both:
+            hits = np.where(np.abs(np.abs(x) - max_abs) < 1e-5)[0]
+            for i in hits:
+                dl = abs(float(x[i]) - float(x[i - 1])) if i > 0 else 0.0
+                dr = abs(float(x[i]) - float(x[i + 1])) if i + 1 < len(x) else 0.0
+                if max(dl, dr) > 0.25 * max_abs:
+                    sharp_pinned += 1
+    clipping_samples = int(max(near_full, flat_clips, sharp_pinned))
     clipping_ratio_pct = float((clipping_samples / max(stereo.size, 1)) * 100.0)
 
     # Stereo phase correlation
@@ -99,10 +118,13 @@ def analyze_health(
         frame_db = 20.0 * np.log10(frame_rms + 1e-12)
         noise_floor_db = float(np.percentile(frame_db, 10))
         signal_level_db = float(np.percentile(frame_db, 90))
+        peak_frame_db = float(np.percentile(frame_db, 95))
+        has_quiet_gaps = (peak_frame_db - noise_floor_db) >= 18.0
         estimated_snr_db = float(max(0.0, signal_level_db - noise_floor_db))
     else:
         noise_floor_db = -72.0
         estimated_snr_db = 40.0
+        has_quiet_gaps = True
 
     # Spectral flatness (1.0 = white noise, 0.0 = pure tonal)
     _, _, zxx = signal.stft(mono, fs=sr, nperseg=min(2048, max(256, len(mono))))
@@ -167,15 +189,22 @@ def analyze_health(
             )
         )
 
-    if estimated_snr_db < 24.0 or noise_floor_db > -48.0:
-        sev = "critical" if estimated_snr_db < 14.0 else "warn"
+    noisy_gaps = has_quiet_gaps and (estimated_snr_db < 24.0 or noise_floor_db > -48.0)
+    noisy_broadband = flatness > 0.04
+    if noisy_gaps or noisy_broadband:
+        sev = "critical" if (has_quiet_gaps and estimated_snr_db < 14.0) or flatness > 0.05 else "warn"
         score -= 16 if sev == "critical" else 10
+        reason = (
+            f"Noise floor sits around {noise_floor_db:.1f} dBFS (estimated SNR {estimated_snr_db:.1f} dB). Apply adaptive Wiener denoising."
+            if noisy_gaps
+            else f"Elevated broadband spectral flatness ({flatness:.3f}) indicates constant background hiss. Apply adaptive Wiener denoising."
+        )
         suggestions.append(
             FixSuggestion(
                 id="fix-denoise",
                 severity=sev,
                 title="Suppress broadband background noise",
-                reason=f"Noise floor sits around {noise_floor_db:.1f} dBFS (estimated SNR {estimated_snr_db:.1f} dB). Apply adaptive Wiener denoising.",
+                reason=reason,
                 metric_name="SNR",
                 metric_value=f"{estimated_snr_db:.1f} dB",
                 recommended_node_type="wiener_denoise",
@@ -260,11 +289,15 @@ def compute_bleed_xray(
     sum_stems = np.zeros_like(mix_s, dtype=np.float32)
     stem_mags: dict[str, np.ndarray] = {}
     freqs_ref = None
+    target_len = len(mix_s)
     for name, arr in stems.items():
         s = ensure_stereo(arr)
-        min_len = min(len(mix_s), len(s))
-        sum_stems[:min_len] += s[:min_len]
-        mono_s = np.mean(s[: len(mix_s)], axis=1)
+        if len(s) < target_len:
+            s = np.pad(s, ((0, target_len - len(s)), (0, 0)), mode="constant")
+        elif len(s) > target_len:
+            s = s[:target_len]
+        sum_stems += s
+        mono_s = np.mean(s, axis=1)
         f, _, z = signal.stft(mono_s, fs=sr, nperseg=n_fft, noverlap=n_fft - hop_length)
         freqs_ref = f
         stem_mags[name] = np.abs(z).astype(np.float32)

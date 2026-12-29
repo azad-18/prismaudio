@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 from scipy import ndimage, signal
 
-from ..audio_io import ensure_stereo, load_audio, measure_lufs, soft_limit
+from ..audio_io import ensure_stereo, load_audio, measure_lufs, measure_true_peak_db, soft_limit
 from ..models import ParamSpec, PortSpec, ProcessorSpec
 from ..registry import BaseProcessor, ProcessContext, registry
 
@@ -200,7 +200,7 @@ class LoudnessNormalizerProcessor(BaseProcessor):
         out = soft_limit(scaled, ceiling_db=ceiling)
         # Second-pass trim if limiter pulled loudness slightly down
         cur2 = measure_lufs(out, sr)
-        if abs(target - cur2) > 0.35 and np.max(np.abs(out)) < 10.0 ** (ceiling / 20.0) * 0.99:
+        if abs(target - cur2) > 0.35 and measure_true_peak_db(out) < ceiling - 0.1:
             gain_db2 = np.clip(target - cur2, -6.0, 6.0)
             out = soft_limit(out * float(10.0 ** (gain_db2 / 20.0)), ceiling_db=ceiling)
         return {"audio": ctx.write_audio(out, sr, label="mastered")}

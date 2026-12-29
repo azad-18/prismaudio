@@ -18,7 +18,7 @@ def test_diagnostics_detects_degraded_issues_and_emits_autofix() -> None:
 
 
 def test_bleed_xray_verifies_energy_conservation() -> None:
-    mix, stems = generate_demo_mix(preset="clean_studio", duration_sec=2.0, sr=22050)
+    _mix, stems = generate_demo_mix(preset="clean_studio", duration_sec=2.0, sr=22050)
     exact_sum = sum(stems.values())
     xray = compute_bleed_xray(exact_sum, stems, 22050)
     assert xray["energy_conserved"] is True

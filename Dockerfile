@@ -4,7 +4,8 @@ WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
-RUN npm run build
+# Defense-in-depth: never allow .env files into the client build or runtime image
+RUN find /app/frontend -maxdepth 2 -name '.env*' -delete && npm run build
 
 FROM python:3.12-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -21,7 +22,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 COPY pyproject.toml README.md LICENSE ./
 COPY backend/ ./backend/
-RUN pip install --no-cache-dir --upgrade pip \
+RUN find /app/backend -name '.env*' -delete \
+    && pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir .
 
 COPY --from=frontend-build /app/frontend/dist ./frontend/dist
@@ -33,6 +35,6 @@ USER prismaudio
 
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')" || exit 1
+  CMD python3 -c "import os, urllib.request; p = os.environ.get('PORT', '8000'); urllib.request.urlopen(f'http://127.0.0.1:{p}/api/health')" || exit 1
 
-CMD ["sh", "-c", "uvicorn prismaudio.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "exec uvicorn prismaudio.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,44 @@ from ..audio_io import file_sha256, load_audio
 from ..fixtures import generate_demo_mix
 from ..models import ParamOption, ParamSpec, PortSpec, ProcessorSpec
 from ..registry import BaseProcessor, ProcessContext, registry
+
+_SAFE_FILE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+
+
+def resolve_upload_path(uploads_dir: Path, file_id: str) -> Path:
+    """Validate file_id and safely resolve an uploaded file inside uploads_dir."""
+    cleaned = str(file_id or "").strip()
+    if not cleaned:
+        raise ValueError("No audio file selected on Audio Source node.")
+    if not _SAFE_FILE_ID_RE.fullmatch(cleaned):
+        raise ValueError("Invalid audio file identifier.")
+
+    uploads_root = uploads_dir.resolve()
+    if not uploads_root.is_dir():
+        raise FileNotFoundError("Uploaded audio file not found.")
+
+    matches: list[Path] = []
+    for entry in sorted(uploads_root.iterdir()):
+        if entry.name.startswith(".") or entry.is_symlink():
+            continue
+        if entry.stem != cleaned and entry.name != cleaned:
+            continue
+        try:
+            resolved = entry.resolve()
+        except (OSError, ValueError):
+            continue
+        if uploads_root not in resolved.parents or not resolved.is_file():
+            continue
+        matches.append(resolved)
+
+    if not matches:
+        raise FileNotFoundError("Uploaded audio file not found.")
+    return matches[0]
+
+
+def resolve_upload_sha256(uploads_dir: Path, file_id: str) -> str:
+    """Compute SHA-256 hex digest of a safely resolved upload file."""
+    return file_sha256(resolve_upload_path(uploads_dir, file_id))
 
 
 class AudioInputProcessor(BaseProcessor):
@@ -52,19 +91,7 @@ class AudioInputProcessor(BaseProcessor):
     )
 
     def run(self, inputs: dict[str, Any], params: dict[str, Any], ctx: ProcessContext) -> dict[str, Any]:
-        file_id = str(params.get("file_id") or "").strip()
-        if not file_id:
-            raise ValueError("No audio file selected on Audio Source node.")
-        # Match safe file id in uploads_dir
-        matches = list(ctx.settings.uploads_dir.glob(f"{file_id}.*"))
-        if not matches:
-            candidate = ctx.settings.uploads_dir / file_id
-            if candidate.exists():
-                matches = [candidate]
-        if not matches:
-            raise FileNotFoundError(f"Uploaded file '{file_id}' not found.")
-        src_path: Path = matches[0]
-        _ = file_sha256(src_path)
+        src_path = resolve_upload_path(ctx.settings.uploads_dir, str(params.get("file_id") or ""))
         target_sr = int(params.get("target_sr") or 44100)
         audio, sr = load_audio(src_path, target_sr=target_sr)
         return {"audio": ctx.write_audio(audio, sr, label="source")}

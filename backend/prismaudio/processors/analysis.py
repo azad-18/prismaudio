@@ -120,7 +120,7 @@ class BeatKeyAnalyzerProcessor(BaseProcessor):
                 "key": f"{best_key} {best_mode}",
                 "camelot": camelot,
                 "confidence": round(float(np.clip(best_score, 0.0, 1.0)), 3),
-                "beat_count": int(len(beat_frames)),
+                "beat_count": len(beat_frames),
                 "beat_times": beat_times,
                 "duration_sec": round(float(len(mono) / max(sr, 1)), 3),
             }

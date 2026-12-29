@@ -197,9 +197,10 @@ export class PrismAudioEngine {
       gA = matchA * Math.cos(mix * Math.PI * 0.5);
       gB = matchB * Math.sin(mix * Math.PI * 0.5);
     } else if (mode === 'NULL') {
-      // Exact phase-inverted null difference: hear ONLY what processing added/removed!
-      gA = matchA;
-      gB = -matchB;
+      // Exact phase-inverted null difference with -6 dB headroom regardless of LUFS matching:
+      // unequal LUFS gains break cancellation and unity gains can sum to +6 dBFS.
+      gA = 0.5;
+      gB = -0.5;
     }
     this.abGainA.gain.setTargetAtTime(gA, this.ctx.currentTime, 0.015);
     this.abGainB.gain.setTargetAtTime(gB, this.ctx.currentTime, 0.015);

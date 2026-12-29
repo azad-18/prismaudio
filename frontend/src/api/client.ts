@@ -79,13 +79,39 @@ export async function runGraphStream(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(graph),
   });
-  if (!res.ok || !res.body) {
+  if (!res.ok) {
+    const err = await res
+      .json()
+      .catch(() => ({ detail: `Pipeline execution failed (${res.status})` }));
+    throw new Error(err.detail || `Pipeline execution failed (${res.status})`);
+  }
+  if (!res.body) {
     return runGraph(graph, bypassCache);
   }
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buf = '';
   let finalResult: GraphRunResult | null = null;
+
+  const processBlock = (block: string) => {
+    const dataLine = block.split(/\r?\n/).find((l) => l.startsWith('data:'));
+    if (!dataLine) return;
+    const jsonStr = dataLine.slice(5).trim();
+    if (!jsonStr) return;
+    let evt: any;
+    try {
+      evt = JSON.parse(jsonStr);
+    } catch {
+      return;
+    }
+    onEvent(evt);
+    if (evt.event === 'complete' && evt.result) {
+      finalResult = evt.result;
+    } else if (evt.event === 'error') {
+      throw new Error(evt.error || 'DAG execution error');
+    }
+  };
+
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
@@ -93,27 +119,14 @@ export async function runGraphStream(
     const parts = buf.split(/\r?\n\r?\n/);
     buf = parts.pop() || '';
     for (const block of parts) {
-      const dataLine = block.split(/\r?\n/).find((l) => l.startsWith('data:'));
-      if (!dataLine) continue;
-      const jsonStr = dataLine.slice(5).trim();
-      if (!jsonStr) continue;
-      try {
-        const evt = JSON.parse(jsonStr);
-        onEvent(evt);
-        if (evt.event === 'complete' && evt.result) {
-          finalResult = evt.result;
-        } else if (evt.event === 'error') {
-          throw new Error(evt.error || 'DAG execution error');
-        }
-      } catch (e) {
-        if (e instanceof Error && e.message && !e.message.includes('JSON')) {
-          throw e;
-        }
-      }
+      processBlock(block);
     }
   }
+  if (buf.trim()) {
+    processBlock(buf);
+  }
   if (!finalResult) {
-    return runGraph(graph, bypassCache);
+    throw new Error('Pipeline stream ended unexpectedly without a result');
   }
   return finalResult;
 }

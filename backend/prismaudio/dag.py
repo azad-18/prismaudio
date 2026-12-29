@@ -4,14 +4,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
+import os
+import re
+import tempfile
 import time
 import uuid
 from collections import deque
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from . import ENGINE_VERSION
-from .config import Settings
+from .config import Settings, redact_secrets, sanitize_error
 from .models import (
     GraphEdge,
     GraphNode,
@@ -19,7 +24,11 @@ from .models import (
     GraphSpec,
     NodeExecutionResult,
 )
+from .processors.source import resolve_upload_sha256
 from .registry import ProcessContext, registry
+
+logger = logging.getLogger(__name__)
+_CACHE_KEY_RE = re.compile(r"^[0-9a-f]{24}$")
 
 
 class GraphValidationError(ValueError):
@@ -116,17 +125,28 @@ def validate_and_sort(graph: GraphSpec) -> tuple[list[GraphNode], dict[str, list
     return ordered, incoming
 
 
-def _outputs_exist_on_disk(outputs: dict[str, Any]) -> bool:
+def _outputs_exist_on_disk(outputs: dict[str, Any], cache_root: Path | None = None) -> bool:
+    resolved_root = cache_root.resolve() if cache_root is not None else None
+
+    def _is_valid_file(raw_path: Any) -> bool:
+        if not raw_path or not isinstance(raw_path, str):
+            return False
+        try:
+            resolved = Path(raw_path).resolve()
+        except (OSError, ValueError):
+            return False
+        if resolved_root is not None and resolved_root not in resolved.parents:
+            return False
+        return resolved.is_file()
+
     for val in outputs.values():
         if isinstance(val, dict):
             if val.get("kind") == "audio":
-                p = val.get("file_path")
-                if not p or not Path(p).exists():
+                if not _is_valid_file(val.get("file_path")):
                     return False
             elif val.get("kind") == "stems":
                 for item in val.get("items", {}).values():
-                    p = item.get("file_path")
-                    if not p or not Path(p).exists():
+                    if not isinstance(item, dict) or not _is_valid_file(item.get("file_path")):
                         return False
     return True
 
@@ -139,6 +159,27 @@ def _serialize_outputs(outputs: dict[str, Any]) -> dict[str, Any]:
         else:
             out[k] = v
     return out
+
+
+def _atomic_write_json(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        fd, tmp_name = tempfile.mkstemp(
+            dir=str(path.parent),
+            prefix=f".{path.stem}.",
+            suffix=".tmp",
+        )
+        tmp_path = Path(tmp_name)
+        with os.fdopen(fd, "w", encoding="utf-8") as tmp_f:
+            json.dump(data, tmp_f, indent=2)
+            tmp_f.flush()
+            os.fsync(tmp_f.fileno())
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
 
 
 ProgressCallback = Callable[[dict[str, Any]], None]
@@ -178,7 +219,9 @@ def run_graph(
             if p.required and p.name not in input_values
         ]
         if missing:
-            err = f"Node '{node.id}' ({node.type}) missing required inputs: {', '.join(missing)}"
+            err = redact_secrets(
+                f"Node '{node.id}' ({node.type}) missing required inputs: {', '.join(missing)}"
+            )
             res = NodeExecutionResult(
                 node_id=node.id,
                 node_type=node.type,
@@ -203,8 +246,23 @@ def run_graph(
 
         # Allow audio source nodes to include actual file hash in cache key for safety
         cache_inputs = dict(input_values)
+        if node.type == "audio_input":
+            file_id = str(resolved_params.get("file_id") or "").strip()
+            if file_id:
+                try:
+                    actual_hash = resolve_upload_sha256(settings.uploads_dir, file_id)
+                    resolved_params = {**resolved_params, "file_hash": actual_hash}
+                    cache_inputs["_upload_sha256"] = actual_hash
+                except (ValueError, FileNotFoundError, OSError):
+                    # Let node execution fail cleanly via sanitize_error.
+                    pass
         cache_key = compute_cache_key(node.type, resolved_params, cache_inputs)
-        meta_path = settings.cache_dir / f"{cache_key}.meta.json"
+        if not _CACHE_KEY_RE.fullmatch(cache_key):
+            raise GraphValidationError("Invalid cache key generated.")
+        cache_root = settings.cache_dir.resolve()
+        meta_path = (cache_root / f"{cache_key}.meta.json").resolve()
+        if cache_root not in meta_path.parents:
+            raise GraphValidationError("Cache path escapes cache directory.")
 
         if progress_cb:
             progress_cb(
@@ -219,10 +277,10 @@ def run_graph(
             )
 
         t0 = time.perf_counter()
-        if not bypass_cache and meta_path.exists():
+        if not bypass_cache and meta_path.is_file() and not meta_path.is_symlink():
             try:
                 cached = json.loads(meta_path.read_text(encoding="utf-8"))
-                if _outputs_exist_on_disk(cached):
+                if isinstance(cached, dict) and _outputs_exist_on_disk(cached, cache_root=cache_root):
                     elapsed = round((time.perf_counter() - t0) * 1000.0, 2)
                     node_outputs[node.id] = cached
                     res = NodeExecutionResult(
@@ -238,8 +296,8 @@ def run_graph(
                     if progress_cb:
                         progress_cb({"event": "node", "run_id": run_id, "index": idx, "total": len(ordered), **res.model_dump()})
                     continue
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Ignoring unreadable cache entry %s: %s", cache_key, exc)
 
         # Execute node
         try:
@@ -256,7 +314,7 @@ def run_graph(
             )
             raw_outputs = proc.run(input_values, resolved_params, ctx)
             outputs = _serialize_outputs(raw_outputs)
-            meta_path.write_text(json.dumps(outputs, indent=2), encoding="utf-8")
+            _atomic_write_json(meta_path, outputs)
             elapsed = round((time.perf_counter() - t0) * 1000.0, 2)
             node_outputs[node.id] = outputs
             res = NodeExecutionResult(
@@ -271,9 +329,9 @@ def run_graph(
             executed_count += 1
             if progress_cb:
                 progress_cb({"event": "node", "run_id": run_id, "index": idx, "total": len(ordered), **res.model_dump()})
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             elapsed = round((time.perf_counter() - t0) * 1000.0, 2)
-            err = f"{type(exc).__name__}: {exc}"
+            err = sanitize_error(exc, generic="Node execution failed.")
             res = NodeExecutionResult(
                 node_id=node.id,
                 node_type=node.type,

@@ -23,7 +23,11 @@ function inlineCssPlugin(): Plugin {
 }
 
 export default defineConfig({
+  envPrefix: 'VITE_',
   plugins: [react(), tailwindcss(), inlineCssPlugin()],
+  build: {
+    sourcemap: false,
+  },
   server: {
     port: 5173,
     proxy: {
@@ -34,3 +38,4 @@ export default defineConfig({
     },
   },
 });
+

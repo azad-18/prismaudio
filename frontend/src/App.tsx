@@ -473,27 +473,30 @@ export default function App() {
   );
 
   const handleAddNode = useCallback(
-    (spec: ProcessorSpec) => {
+    (spec: ProcessorSpec, overrides?: { label?: string; params?: Record<string, any> }) => {
       const id = `${spec.type_id}_${Math.random().toString(36).slice(2, 6)}`;
       const defaults: Record<string, any> = {};
       for (const p of spec.params) defaults[p.name] = p.default;
+      const initialParams = overrides?.params ? { ...defaults, ...overrides.params } : defaults;
+      const label = overrides?.label || spec.label;
       const offset = (nodes.length % 5) * 32;
       const newNode: Node<PrismNodeData> = {
         id,
         type: 'prism',
         position: { x: 260 + offset, y: 120 + offset },
-        data: { label: spec.label, spec },
+        data: { label, spec },
       };
       setNodes((prev) => [...prev, newNode]);
-      setNodeParams((prev) => ({ ...prev, [id]: defaults }));
+      setNodeParams((prev) => ({ ...prev, [id]: initialParams }));
       setSelectedNodeId(id);
       setLayout((prev) => ({ ...prev, insOpen: true }));
-      setLiveStatus(`Added ${spec.label}`);
+      setLiveStatus(`Added ${label}`);
       if (spec.type_id === 'spectral_patch') {
         setPatchTargetNodeId(id);
         setActiveTab('spectrogram');
         setLayout((prev) => ({ ...prev, insOpen: true, dockOpen: true }));
       }
+      return id;
     },
     [nodes.length, setNodes]
   );
@@ -520,10 +523,36 @@ export default function App() {
     (suggestion: FixSuggestion, hNodeId: string) => {
       const fixSpec = specMap.get(suggestion.recommended_node_type);
       if (!fixSpec) return;
-      const incoming = edges.find((e) => e.target === hNodeId);
-      const upstreamId = incoming?.source || nodes[0]?.id;
+
+      const incoming =
+        edges.find((e) => e.target === hNodeId && (e.targetHandle || 'audio') === 'audio') ||
+        edges.find((e) => e.target === hNodeId);
+      const suggestedNode = suggestion.insert_after_node_id
+        ? nodes.find((n) => n.id === suggestion.insert_after_node_id)
+        : undefined;
+      // Only honor insert_after_node_id if it actually exposes an audio output port
+      // (analysis.py may populate it with the health_analyze node itself).
+      const suggestedHasAudioOut = Boolean(
+        suggestedNode?.data.spec.outputs.some((o) => o.type === 'audio')
+      );
+      const upstreamId = suggestedHasAudioOut
+        ? suggestedNode!.id
+        : incoming?.source || nodes[0]?.id;
       const upstreamNode = nodes.find((n) => n.id === upstreamId);
       if (!upstreamId || !upstreamNode) return;
+
+      const matchedEdgeToHealth = edges.find(
+        (e) => e.source === upstreamId && e.target === hNodeId
+      );
+      const srcHandle =
+        matchedEdgeToHealth?.sourceHandle ||
+        upstreamNode.data.spec.outputs.find((o) => o.type === 'audio')?.name ||
+        'audio';
+      const srcPortType = upstreamNode.data.spec.outputs.find((o) => o.name === srcHandle)?.type;
+      if (srcPortType && srcPortType !== 'audio') return;
+
+      const fixInHandle = fixSpec.inputs.find((i) => i.type === 'audio')?.name || 'audio';
+      const fixOutHandle = fixSpec.outputs.find((o) => o.type === 'audio')?.name || 'audio';
 
       const fixId = `autofix_${suggestion.recommended_node_type}_${Math.random()
         .toString(36)
@@ -535,29 +564,58 @@ export default function App() {
         data: { label: `Auto: ${fixSpec.label}`, spec: fixSpec },
       };
 
+      const defaults: Record<string, any> = {};
+      for (const p of fixSpec.params) defaults[p.name] = p.default;
+
       const nextNodes = [...nodes, newNode];
-      const nextParams = { ...nodeParams, [fixId]: { ...suggestion.recommended_params } };
-      const nextEdges: Edge[] = [
-        ...edges.filter((e) => !(e.source === upstreamId && e.target === hNodeId)),
-        {
-          id: `e-fix-in-${fixId}`,
-          source: upstreamId,
-          sourceHandle: incoming?.sourceHandle || 'audio',
-          target: fixId,
-          targetHandle: 'audio',
-          animated: false,
-          style: { stroke: PORT_COLORS.audio },
-        },
-        {
-          id: `e-fix-out-${fixId}`,
-          source: fixId,
-          sourceHandle: 'audio',
-          target: hNodeId,
-          targetHandle: 'audio',
-          animated: false,
-          style: { stroke: PORT_COLORS.audio },
-        },
-      ];
+      const nextParams = {
+        ...nodeParams,
+        [fixId]: { ...defaults, ...suggestion.recommended_params },
+      };
+
+      let reroutedCount = 0;
+      const nextEdges: Edge[] = edges.map((e) => {
+        if (
+          e.source === upstreamId &&
+          (e.sourceHandle || 'audio') === srcHandle &&
+          e.target !== fixId
+        ) {
+          reroutedCount += 1;
+          return {
+            ...e,
+            source: fixId,
+            sourceHandle: fixOutHandle,
+            style: e.style ?? { stroke: PORT_COLORS.audio },
+          };
+        }
+        return e;
+      });
+
+      nextEdges.push({
+        id: `e-fix-in-${fixId}`,
+        source: upstreamId,
+        sourceHandle: srcHandle,
+        target: fixId,
+        targetHandle: fixInHandle,
+        animated: false,
+        style: { stroke: PORT_COLORS.audio },
+      });
+
+      if (reroutedCount === 0 && hNodeId && hNodeId !== upstreamId && hNodeId !== fixId) {
+        const hNode = nodes.find((n) => n.id === hNodeId);
+        const hInHandle = hNode?.data.spec.inputs.find((i) => i.type === 'audio')?.name;
+        if (hInHandle) {
+          nextEdges.push({
+            id: `e-fix-out-${fixId}`,
+            source: fixId,
+            sourceHandle: fixOutHandle,
+            target: hNodeId,
+            targetHandle: hInHandle,
+            animated: false,
+            style: { stroke: PORT_COLORS.audio },
+          });
+        }
+      }
 
       setNodes(nextNodes);
       setEdges(nextEdges);
@@ -593,7 +651,15 @@ export default function App() {
         setNodeParams(nextParams);
         void executePipeline(buildGraphSpec(nextNodes, edges, nextParams));
       } else {
-        handleAddNode(srcSpec);
+        handleAddNode(srcSpec, {
+          label: uploaded.filename,
+          params: {
+            file_id: uploaded.file_id,
+            file_hash: uploaded.file_hash,
+            filename: uploaded.filename,
+            target_sr: 44100,
+          },
+        });
       }
       setLiveStatus(`Uploaded ${uploaded.filename}`);
     } catch (err) {

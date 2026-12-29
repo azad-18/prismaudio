@@ -62,14 +62,24 @@ def test_run_signature_recipe_and_fetch_artifacts() -> None:
     assert wf_r.status_code == 200
     assert len(wf_r.json()["peaks"]) == 64
 
-    # ZIP export
+    # ZIP export: distinct artifacts sharing a label get collision suffixes
+    drums_id = data["results"]["peel"]["outputs"]["drums"]["artifact_id"]
     zip_r = client.post(
         "/api/artifacts/export-zip",
-        json={"artifact_ids": [vox_id, vox_id], "labels": {vox_id: "vocals"}},
+        json={"artifact_ids": [vox_id, drums_id], "labels": {vox_id: "vocals", drums_id: "vocals"}},
     )
     assert zip_r.status_code == 200
     with zipfile.ZipFile(io.BytesIO(zip_r.content)) as zf:
         assert zf.namelist() == ["vocals.wav", "vocals_2.wav"]
+
+    # ZIP export: duplicate artifact_ids are deduplicated preserving order
+    zip_dedup = client.post(
+        "/api/artifacts/export-zip",
+        json={"artifact_ids": [vox_id, vox_id], "labels": {vox_id: "vocals"}},
+    )
+    assert zip_dedup.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(zip_dedup.content)) as zf:
+        assert zf.namelist() == ["vocals.wav"]
 
 
 def test_public_hardening_headers_and_limits() -> None:

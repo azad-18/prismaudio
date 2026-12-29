@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
-import pytest
 from scipy import signal
 
 from prismaudio.audio_io import load_audio, measure_lufs, save_audio

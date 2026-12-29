@@ -25,7 +25,7 @@ def generate_synthetic_stems(
 ) -> dict[str, np.ndarray]:
     """Generate clean stereo ground-truth stems: vocals, drums, bass, pad."""
     rng = np.random.default_rng(seed)
-    n = int(round(duration_sec * sr))
+    n = round(duration_sec * sr)
     t = np.arange(n, dtype=np.float64) / sr
     beat_sec = 60.0 / bpm
 

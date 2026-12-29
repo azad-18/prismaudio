@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import numpy as np
 import pyloudnorm as pyln
 import soundfile as sf
-from scipy import signal
+from scipy import ndimage, signal
+
+from .config import build_safe_subprocess_env, get_env_float
 
 
 def file_sha256(path: Path) -> str:
@@ -33,28 +37,72 @@ def ensure_stereo(audio: np.ndarray) -> np.ndarray:
     return arr
 
 
+def _atomic_sf_write(path: Path, arr: np.ndarray, sr: int, subtype: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        fd, tmp_name = tempfile.mkstemp(
+            dir=str(path.parent),
+            prefix=f".{path.stem}.",
+            suffix=path.suffix or ".wav",
+        )
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        sf.write(str(tmp_path), arr, sr, subtype=subtype)
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+    return path
+
+
 def load_audio(path: Path, target_sr: int | None = None) -> tuple[np.ndarray, int]:
     """Load audio as float32 stereo array (samples, 2), falling back to ffmpeg for exotic formats."""
     try:
         data, sr = sf.read(str(path), dtype="float32", always_2d=True)
-    except Exception:
-        if shutil.which("ffmpeg") is None:
+    except Exception:  # noqa: BLE001
+        ffmpeg_bin = shutil.which("ffmpeg")
+        if ffmpeg_bin is None:
             raise RuntimeError(f"Unsupported audio format for soundfile and ffmpeg is missing: {path.name}")
-        tmp_wav = path.with_suffix(".decoded.wav")
-        cmd = [
-            "ffmpeg",
-            "-y",
-            "-i",
-            str(path),
-            "-acodec",
-            "pcm_f32le",
-            "-ac",
-            "2",
-            str(tmp_wav),
-        ]
-        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        data, sr = sf.read(str(tmp_wav), dtype="float32", always_2d=True)
-        tmp_wav.unlink(missing_ok=True)
+        resolved_src = path.resolve()
+        max_decode_sec = int(get_env_float("PRISMAUDIO_MAX_DURATION_SEC", 600.0, minimum=1.0, maximum=7200.0)) + 5
+        tmp_wav: Path | None = None
+        try:
+            fd, tmp_name = tempfile.mkstemp(prefix="prismaudio_dec_", suffix=".wav")
+            os.close(fd)
+            tmp_wav = Path(tmp_name)
+            cmd = [
+                ffmpeg_bin,
+                "-nostdin",
+                "-y",
+                "-protocol_whitelist",
+                "file",
+                "-i",
+                str(resolved_src),
+                "-t",
+                str(max_decode_sec),
+                "-acodec",
+                "pcm_f32le",
+                "-ac",
+                "2",
+                str(tmp_wav),
+            ]
+            try:
+                subprocess.run(
+                    cmd,
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=60,
+                    env=build_safe_subprocess_env(),
+                )
+            except subprocess.TimeoutExpired:
+                raise RuntimeError("Audio decode timed out.") from None
+            data, sr = sf.read(str(tmp_wav), dtype="float32", always_2d=True)
+        finally:
+            if tmp_wav is not None:
+                tmp_wav.unlink(missing_ok=True)
 
     audio = ensure_stereo(data)
     if target_sr is not None and sr != target_sr:
@@ -65,20 +113,16 @@ def load_audio(path: Path, target_sr: int | None = None) -> tuple[np.ndarray, in
 
 
 def save_audio(path: Path, audio: np.ndarray, sr: int, subtype: str = "FLOAT") -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
     arr = ensure_stereo(audio)
     # Guard against NaN/Inf from numerical edge cases
     arr = np.nan_to_num(arr, nan=0.0, posinf=1.0, neginf=-1.0)
-    sf.write(str(path), arr, sr, subtype=subtype)
-    return path
+    return _atomic_sf_write(path, arr, sr, subtype=subtype)
 
 
 def save_playback_wav(path: Path, audio: np.ndarray, sr: int) -> Path:
     """Save 16-bit PCM WAV clamped cleanly to [-1, 1] for universal browser playback."""
-    path.parent.mkdir(parents=True, exist_ok=True)
     arr = np.clip(np.nan_to_num(ensure_stereo(audio), nan=0.0), -1.0, 1.0)
-    sf.write(str(path), arr, sr, subtype="PCM_16")
-    return path
+    return _atomic_sf_write(path, arr, sr, subtype="PCM_16")
 
 
 def measure_lufs(audio: np.ndarray, sr: int) -> float:
@@ -93,7 +137,7 @@ def measure_lufs(audio: np.ndarray, sr: int) -> float:
         if not np.isfinite(val):
             return -70.0
         return float(np.clip(val, -70.0, 10.0))
-    except Exception:
+    except Exception:  # noqa: BLE001
         rms = float(np.sqrt(np.mean(arr**2) + 1e-12))
         return float(max(-70.0, 20.0 * np.log10(rms + 1e-12)))
 
@@ -103,27 +147,67 @@ def measure_peak_db(audio: np.ndarray) -> float:
     return float(max(-90.0, 20.0 * np.log10(peak + 1e-12)))
 
 
+def measure_true_peak_db(audio: np.ndarray) -> float:
+    """Compute 4x oversampled true peak level in dBTP (ITU-R BS.1770-4 style)."""
+    arr = ensure_stereo(audio)
+    if arr.size == 0 or arr.shape[0] == 0:
+        return -90.0
+    sample_peak = float(np.max(np.abs(arr)))
+    oversampled = signal.resample_poly(arr, 4, 1, axis=0)
+    os_peak = float(np.max(np.abs(oversampled))) if oversampled.size else 0.0
+    peak = max(sample_peak, os_peak)
+    return float(max(-90.0, 20.0 * np.log10(peak + 1e-12)))
+
+
 def measure_rms_db(audio: np.ndarray) -> float:
     rms = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64)) + 1e-12)) if audio.size else 0.0
     return float(max(-90.0, 20.0 * np.log10(rms + 1e-12)))
 
 
 def soft_limit(audio: np.ndarray, ceiling_db: float = -1.0) -> np.ndarray:
-    """Smooth tanh soft limiter respecting target ceiling in dBFS."""
+    """4x oversampled lookahead true-peak limiter respecting target ceiling in dBTP."""
     ceiling = float(10.0 ** (ceiling_db / 20.0))
     arr = ensure_stereo(audio)
-    peak = float(np.max(np.abs(arr))) if arr.size else 0.0
-    if peak <= ceiling:
-        return arr
-    # Only engage soft knee smoothly above 80% of ceiling
-    knee = 0.8 * ceiling
-    mag = np.abs(arr)
-    out = np.copy(arr)
-    over = mag > knee
-    if np.any(over):
-        span = ceiling - knee
-        out[over] = np.sign(arr[over]) * (knee + span * np.tanh((mag[over] - knee) / max(span, 1e-6)))
-    return out.astype(np.float32)
+    n_samples = arr.shape[0]
+    if arr.size == 0 or n_samples == 0:
+        return arr.astype(np.float32)
+
+    oversampled = signal.resample_poly(arr, 4, 1, axis=0)
+    os_mag = np.max(np.abs(oversampled), axis=1)
+    sample_mag = np.max(np.abs(arr), axis=1)
+    if float(np.max(os_mag)) <= ceiling and float(np.max(sample_mag)) <= ceiling:
+        return arr.astype(np.float32)
+
+    os_env = ndimage.maximum_filter1d(os_mag, size=65, mode="nearest")
+    needed = n_samples * 4
+    if os_env.size >= needed:
+        env = os_env[:needed].reshape(n_samples, 4).max(axis=1)
+    else:
+        padded = np.pad(os_env, (0, needed - os_env.size), mode="edge")
+        env = padded.reshape(n_samples, 4).max(axis=1)
+    env = np.maximum(env, sample_mag)
+
+    req_gain = np.where(env > ceiling, ceiling / np.maximum(env, 1e-12), 1.0).astype(np.float64)
+    deficit = np.maximum(0.0, 1.0 - req_gain)
+    hold_win = min(n_samples, 129)
+    smooth_win = min(n_samples, 65)
+    if hold_win >= 3 and smooth_win >= 3:
+        held = ndimage.maximum_filter1d(deficit, size=hold_win, mode="nearest")
+        smooth_def = ndimage.uniform_filter1d(held, size=smooth_win, mode="nearest")
+        gain = np.minimum(req_gain, 1.0 - smooth_def)
+    else:
+        gain = req_gain
+
+    out = (arr * gain[:, None].astype(np.float32)).astype(np.float32)
+    # Final true-peak guard against tiny inter-sample overshoot from gain modulation.
+    os_out = signal.resample_poly(out, 4, 1, axis=0)
+    out_tp = max(
+        float(np.max(np.abs(out))) if out.size else 0.0,
+        float(np.max(np.abs(os_out))) if os_out.size else 0.0,
+    )
+    if out_tp > ceiling and out_tp > 0.0:
+        out = (out * (ceiling / out_tp)).astype(np.float32)
+    return out
 
 
 def compute_waveform_peaks(audio: np.ndarray, num_buckets: int = 240) -> list[float]:
@@ -151,7 +235,7 @@ def compute_spectrogram_matrix(
     """Return a compact log-frequency magnitude spectrogram (dB) for fast browser Canvas rendering."""
     mono = np.mean(ensure_stereo(audio), axis=1)
     duration = float(len(mono) / max(sr, 1))
-    freqs, times, zxx = signal.stft(
+    freqs, _times, zxx = signal.stft(
         mono,
         fs=sr,
         nperseg=n_fft,

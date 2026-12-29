@@ -132,27 +132,34 @@ class DeClipperProcessor(BaseProcessor):
 
         for ch in (0, 1):
             x = out[:, ch]
-            peak = float(np.max(np.abs(x))) + 1e-8
-            eff_thresh = min(thresh, peak * 0.96)
-            # Mark both hard-threshold hits and flat-top runs above 0.45 amplitude
-            flat = np.zeros(len(x), dtype=bool)
-            if len(x) >= 3:
-                same = (np.abs(np.diff(x)) < 1e-4) & (np.abs(x[:-1]) > 0.45)
+            orig_x = np.copy(x)
+            peak = float(np.max(np.abs(orig_x))) + 1e-8
+            # Mark only samples reaching the user clip threshold or genuinely flat plateaus (>=3 samples above 0.45)
+            flat = np.zeros(len(orig_x), dtype=bool)
+            if len(orig_x) >= 3:
+                same = (np.abs(np.diff(orig_x)) < 1e-5) & (np.abs(orig_x[:-1]) > 0.45)
                 hits = same[:-1] & same[1:]
                 idx = np.where(hits)[0]
                 for i in idx:
                     flat[i : i + 3] = True
-            bad = (np.abs(x) >= eff_thresh) | flat
+            bad = (np.abs(orig_x) >= thresh) | flat
             if np.any(bad):
                 # Dilate mask by 1 sample for smoother spline tangents
                 bad = ndimage.binary_dilation(bad, iterations=1)
-                good_idx = np.where(~bad)[0]
-                if len(good_idx) >= 4:
-                    cs = CubicSpline(good_idx, x[good_idx], bc_type="natural")
-                    bad_idx = np.where(bad)[0]
-                    reconstructed = cs(bad_idx)
-                    # Cap runaway overshoot sensibly to 1.45x original peak
-                    x[bad_idx] = np.clip(reconstructed, -peak * 1.45, peak * 1.45)
+                labeled, n_runs = ndimage.label(bad)
+                clamp_lim = max(peak * 1.5, thresh * 1.5)
+                for lbl in range(1, n_runs + 1):
+                    run_idx = np.where(labeled == lbl)[0]
+                    lo = max(0, int(run_idx[0]) - 16)
+                    hi = min(len(orig_x), int(run_idx[-1]) + 17)
+                    win_good_rel = np.where(~bad[lo:hi])[0]
+                    good_idx = lo + win_good_rel
+                    if len(good_idx) >= 4:
+                        cs = CubicSpline(good_idx, orig_x[good_idx], bc_type="natural")
+                        reconstructed = cs(run_idx)
+                        x[run_idx] = np.clip(reconstructed, -clamp_lim, clamp_lim)
+                    elif len(good_idx) >= 2:
+                        x[run_idx] = np.interp(run_idx, good_idx, orig_x[good_idx])
             out[:, ch] = x
 
         max_val = float(np.max(np.abs(out))) + 1e-8
